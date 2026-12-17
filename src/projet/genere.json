@@ -1,0 +1,165 @@
+{
+ "_avertissement": "Fichier généré par scripts/importer-projet.mjs à partir du projet CagPoY : ne pas modifier à la main.",
+ "codecSource": "/*\n * CagPoY : décodeur ChirpStack v4 (trame version 2, 49 octets).\n *\n * À coller dans : Device profiles > CagPoY > Codec > « JavaScript functions ».\n * ChirpStack appelle decodeUplink pour chaque trame montante et met le\n * résultat dans le champ « object » du message publié sur MQTT.\n * Le format est décrit dans code/cagpoy-noeud/trame.h.\n */\n\nvar NB_CLASSES = 16;\n\nfunction decodeUplink(input) {\n  var o = input.bytes;\n\n  function u16(i) { return (o[i] << 8) | o[i + 1]; }\n\n  if (input.fPort !== 1) {\n    return { warnings: [\"port non géré : \" + input.fPort] };\n  }\n  if (o.length < 49) {\n    return { errors: [\"trame trop courte : \" + o.length + \" octets au lieu de 49\"] };\n  }\n  if (o[0] !== 2) {\n    return { errors: [\"version de trame inconnue : \" + o[0]] };\n  }\n\n  var classes = [];\n  for (var k = 0; k < NB_CLASSES; k++) classes.push(u16(1 + 2 * k));\n\n  var d = o[48];\n  return {\n    data: {\n      version: 2,\n      classes: classes,                       // comptes bruts par classe de taille\n      duree_s: u16(33) / 100,                 // durée du comptage\n      debit_ml_s: u16(35) / 100,              // débit d'air dans l'OPC\n      temperature: Math.round((u16(37) / 100 - 40) * 100) / 100,\n      humidite: u16(39) / 100,\n      pression: Math.round((u16(41) / 10 + 300) * 10) / 10,\n      vent_ms: u16(43) / 100,\n      pluie: o[45],\n      batterie_V: u16(46) / 1000,\n      drapeaux: d,\n      opc_muet: (d & 0x01) !== 0,\n      batterie_faible: (d & 0x02) !== 0,\n      bme_muet: (d & 0x04) !== 0,\n      redemarrage: (d & 0x08) !== 0,\n      opc_simule: (d & 0x10) !== 0,\n      opc_crc_faux: (d & 0x20) !== 0\n    }\n  };\n}\n\n/*\n * Commandes descendantes (port 10), envoyées depuis ChirpStack\n * (Devices > le nœud > Queue) en JSON :\n *   { \"commande\": \"periode\", \"minutes\": 30 }\n *   { \"commande\": \"redemarrer\" }\n */\nfunction encodeDownlink(input) {\n  var c = input.data;\n  if (c.commande === \"periode\") {\n    if (!(c.minutes >= 5 && c.minutes <= 240)) {\n      return { errors: [\"période hors bornes : 5 à 240 minutes\"] };\n    }\n    return { bytes: [0x01, c.minutes], fPort: 10 };\n  }\n  if (c.commande === \"redemarrer\") {\n    return { bytes: [0x03, 0x00], fPort: 10 };\n  }\n  return { errors: [\"commande inconnue : \" + c.commande] };\n}\n\n// Pour les essais hors ChirpStack (node essais/...), sans effet dans ChirpStack.\nif (typeof module !== \"undefined\") {\n  module.exports = { decodeUplink: decodeUplink, encodeDownlink: encodeDownlink };\n}\n",
+ "fonctionsNodeRed": {
+  "controler": "// Contrôle d'une trame ChirpStack v4 décodée (champ « object »).\n// Sortie 1 : trame acceptée. Sortie 2 : anomalie (trame rejetée).\nconst d = msg.payload || {};\nconst m = d.object;\nconst nom = d.deviceInfo ? d.deviceInfo.deviceName : 'inconnu';\nconst eui = d.deviceInfo ? d.deviceInfo.devEui : null;\n\nfunction rejeter(type, detail) {\n    return [null, { params: [eui, type, detail] }];\n}\nif (!eui) return rejeter('trame invalide', 'pas d\\'identifiant de nœud');\nif (d.fPort !== 1) return null;                       // autre port : ignoré\nif (!m || m.version !== 2 || !Array.isArray(m.classes)) {\n    return rejeter('trame invalide', 'non décodée ou version inconnue');\n}\n\n// Valeurs physiquement impossibles à Yaoundé : la mesure n'est pas gardée.\nconst plages = {\n    temperature: [-10, 60], humidite: [0, 100], pression: [800, 1100],\n    vent_ms: [0, 60], batterie_V: [2.5, 4.5]\n};\nif (!m.bme_muet) {\n    for (const [champ, [bas, haut]] of Object.entries(plages)) {\n        const v = m[champ];\n        if (typeof v === 'number' && (v < bas || v > haut)) {\n            return rejeter('hors plage', `${nom} : ${champ} = ${v} (attendu ${bas} à ${haut})`);\n        }\n    }\n}\n\n// Doublon : même compteur de trame reçu il y a moins de 10 minutes.\nconst vus = flow.get('derniers') || {};\nconst t = Date.parse(d.time || new Date().toISOString());\nconst prec = vus[eui];\nif (prec && prec.fCnt === d.fCnt && Math.abs(t - prec.t) < 10 * 60 * 1000) {\n    return rejeter('doublon', `${nom} : trame ${d.fCnt} déjà reçue`);\n}\nvus[eui] = { fCnt: d.fCnt, t: t };\nflow.set('derniers', vus);\nreturn [msg, null];\n",
+  "mettre-en-forme": "// Grandeurs dérivées : concentration par classe, en particules par m3.\n// volume d'air (mL) = débit (mL/s) x durée (s) ; 1 m3 = 1 000 000 mL.\nconst d = msg.payload, m = d.object;\nconst volume = (m.debit_ml_s || 0) * (m.duree_s || 0);\nconst concentrations = volume > 0 && !m.opc_muet\n    ? m.classes.map(c => Math.round(c / volume * 1e6))\n    : null;\n\n// Meilleure réception parmi les passerelles qui ont entendu la trame.\nconst r = (d.rxInfo || []).reduce((a, b) => (a && a.rssi > b.rssi ? a : b), null) || {};\nconst v = (x) => (x === undefined ? null : x);\nconst bme = !m.bme_muet;\n\nmsg.mesure = {\n    eui: d.deviceInfo.devEui, nom: d.deviceInfo.deviceName,\n    horodatage: d.time || new Date().toISOString(), drapeaux: m\n};\nmsg.params = [\n    d.deviceInfo.devEui, d.deviceInfo.deviceName, msg.mesure.horodatage,\n    m.opc_muet ? null : m.classes, concentrations, v(m.duree_s), v(m.debit_ml_s),\n    bme ? v(m.temperature) : null, bme ? v(m.humidite) : null, bme ? v(m.pression) : null,\n    v(m.vent_ms), v(m.pluie), v(m.batterie_V), v(m.drapeaux),\n    v(r.rssi), v(r.snr), v(d.fCnt), JSON.stringify(d)\n];\nreturn msg;\n",
+  "etat-capteurs": "// Défauts signalés par le nœud lui-même (drapeaux de la trame).\nconst m = msg.mesure.drapeaux, nom = msg.mesure.nom, eui = msg.mesure.eui;\nconst defauts = [\n    [m.opc_muet, 'capteur muet', 'l\\'OPC-R2 ne répond pas'],\n    [m.opc_crc_faux, 'capteur', 'somme de contrôle de l\\'OPC fausse'],\n    [m.bme_muet, 'capteur muet', 'le BME280 ne répond pas'],\n    [m.batterie_faible, 'batterie faible', `batterie à ${m.batterie_V} V`],\n    [m.redemarrage, 'redémarrage', 'le nœud a redémarré']\n];\nreturn [defauts.filter(x => x[0]).map(x => ({ params: [eui, x[1], `${nom} : ${x[2]}`] }))];\n",
+  "export-params": "// /export.csv?debut=2026-12-01&fin=2026-12-31&noeud=<DevEUI>  (tout est facultatif)\nconst q = msg.req.query || {};\nmsg.params = [q.debut || '1970-01-01', q.fin || '2100-01-01', q.noeud || null];\nreturn msg;\n",
+  "export-csv": "// Point-virgule et virgule décimale : le fichier s'ouvre tel quel dans Excel en français.\nconst lignes = msg.payload || [];\nconst cols = ['horodatage', 'nom', 'dev_eui', 'latitude', 'longitude', 'temperature',\n              'humidite', 'pression', 'vent_ms', 'pluie', 'batterie_v'];\nconst tete = cols.concat([...Array(16).keys()].map(k => 'classe_' + k + '_par_m3'));\nconst fmt = v => v === null || v === undefined ? ''\n    : v instanceof Date ? v.toISOString()\n    : typeof v === 'number' ? String(v).replace('.', ',') : String(v);\nconst corps = lignes.map(l => cols.map(c => fmt(l[c]))\n    .concat((l.concentrations || Array(16).fill(null)).map(fmt)).join(';'));\nmsg.payload = '\\ufeff' + [tete.join(';')].concat(corps).join('\\r\\n');\nmsg.headers = {\n    'Content-Type': 'text/csv; charset=utf-8',\n    'Content-Disposition': 'attachment; filename=\"cagpoy-mesures.csv\"'\n};\nreturn msg;\n"
+ },
+ "sujetMqtt": "application/+/device/+/event/up",
+ "config": {
+  "CLE_JOIN_EUI": "0000000000000000",
+  "CLE_DEV_EUI": "0000000000000000",
+  "CLE_APP_KEY": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "MODE_DIAGNOSTIC": 0,
+  "PERIODE_MIN_DEFAUT": 15,
+  "PERIODE_MIN_BORNE_BAS": 5,
+  "PERIODE_MIN_BORNE_HAUT": 240,
+  "LORA_NSS": 8,
+  "LORA_SCK": 9,
+  "LORA_MOSI": 10,
+  "LORA_MISO": 11,
+  "LORA_RST": 12,
+  "LORA_BUSY": 13,
+  "LORA_DIO1": 14,
+  "OPC_SCK": 4,
+  "OPC_MISO": 5,
+  "OPC_MOSI": 6,
+  "OPC_SS": 7,
+  "OPC_ALIM": 47,
+  "I2C_SDA": 41,
+  "I2C_SCL": 42,
+  "ANEMO_PIN": 34,
+  "PLUIE_PIN": 2,
+  "VBAT_PIN": 1,
+  "VBAT_CTRL": 37,
+  "VBAT_CTRL_ACTIF": "HIGH",
+  "VBAT_FACTEUR": 4.9,
+  "LED_ETAT": 35,
+  "OPC_DEMARRAGE_MS": 3000,
+  "OPC_VENTILATEUR_MS": 5000,
+  "OPC_FENETRE_MS": 20000,
+  "OPC_SIMULE": 1,
+  "ANEMO_MS_PAR_HZ": 0.667,
+  "PLUIE_BRUT_SEC": 3000,
+  "PLUIE_BRUT_MOUILLE": 1200,
+  "BATTERIE_FAIBLE_MV": 3400
+ },
+ "classes": [
+  {
+   "indice": 0,
+   "min": 0.35,
+   "max": 0.7,
+   "categorie": "1. < 1 µm"
+  },
+  {
+   "indice": 1,
+   "min": 0.7,
+   "max": 1.1,
+   "categorie": "1. < 1 µm"
+  },
+  {
+   "indice": 2,
+   "min": 1.1,
+   "max": 1.5,
+   "categorie": "2. 1 à 2,5 µm"
+  },
+  {
+   "indice": 3,
+   "min": 1.5,
+   "max": 1.9,
+   "categorie": "2. 1 à 2,5 µm"
+  },
+  {
+   "indice": 4,
+   "min": 1.9,
+   "max": 2.4,
+   "categorie": "2. 1 à 2,5 µm"
+  },
+  {
+   "indice": 5,
+   "min": 2.4,
+   "max": 3,
+   "categorie": "3. 2,5 à 10 µm"
+  },
+  {
+   "indice": 6,
+   "min": 3,
+   "max": 4,
+   "categorie": "3. 2,5 à 10 µm"
+  },
+  {
+   "indice": 7,
+   "min": 4,
+   "max": 5,
+   "categorie": "3. 2,5 à 10 µm"
+  },
+  {
+   "indice": 8,
+   "min": 5,
+   "max": 6,
+   "categorie": "3. 2,5 à 10 µm"
+  },
+  {
+   "indice": 9,
+   "min": 6,
+   "max": 7,
+   "categorie": "3. 2,5 à 10 µm"
+  },
+  {
+   "indice": 10,
+   "min": 7,
+   "max": 8,
+   "categorie": "3. 2,5 à 10 µm"
+  },
+  {
+   "indice": 11,
+   "min": 8,
+   "max": 9,
+   "categorie": "3. 2,5 à 10 µm"
+  },
+  {
+   "indice": 12,
+   "min": 9,
+   "max": 10,
+   "categorie": "3. 2,5 à 10 µm"
+  },
+  {
+   "indice": 13,
+   "min": 10,
+   "max": 11,
+   "categorie": "4. ≥ 10 µm"
+  },
+  {
+   "indice": 14,
+   "min": 11,
+   "max": 12,
+   "categorie": "4. ≥ 10 µm"
+  },
+  {
+   "indice": 15,
+   "min": 12,
+   "max": 12.4,
+   "categorie": "4. ≥ 10 µm"
+  }
+ ]
+}
