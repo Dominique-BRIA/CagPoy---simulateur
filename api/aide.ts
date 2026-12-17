@@ -2,7 +2,7 @@
 //
 // La clé reste ici, côté serveur (réglages Vercel → Environment Variables) :
 //   GEMINI_API_KEY   clé d'API (Google AI Studio)
-//   GEMINI_MODELE    facultatif, nom du modèle (sinon : les modèles « flash » que le service propose à la clé)
+//   GEMINI_MODELE    facultatif, nom du modèle (sinon : gemini-2.5-flash, puis les autres modèles « flash » proposés à la clé)
 //
 // L'assistant n'est jamais juge : le diagnostic vient du moteur du simulateur,
 // envoyé dans `contexte`. Il ne fait que l'expliquer simplement.
@@ -37,8 +37,11 @@ export async function POST(requete: Request): Promise<Response> {
   if (!question) return Response.json({ erreur: "Question vide." }, { status: 400 });
 
   // Le modèle demandé, puis les modèles « flash » que le service propose vraiment à cette clé.
-  const modeles = [...new Set([process.env.GEMINI_MODELE?.trim(), ...(await modelesDisponibles(cle)), "gemini-2.5-flash"]
-    .filter(Boolean) as string[])].slice(0, 4);
+  // gemini-2.5-flash d'abord tant que le service le propose : il répond vite, alors que les modèles
+  // plus récents sont souvent lents, surchargés ou limités par le quota gratuit.
+  const offerts = await modelesDisponibles(cle);
+  const rapide = !offerts.length || offerts.includes("gemini-2.5-flash") ? ["gemini-2.5-flash"] : [];
+  const modeles = [...new Set([process.env.GEMINI_MODELE?.trim(), ...rapide, ...offerts].filter(Boolean) as string[])].slice(0, 3);
   // Réflexion courte : expliquer un diagnostic déjà établi ne demande pas de long raisonnement,
   // et les modèles récents réfléchissent longtemps par défaut.
   const corpsGemini = (modele: string, reflexion: boolean) => JSON.stringify({
