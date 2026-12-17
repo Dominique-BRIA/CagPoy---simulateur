@@ -142,3 +142,29 @@ describe("vérificateur de règles", () => {
     }
   });
 });
+
+import { testsIntegration, testsLogiciels, testsMateriel } from "./tests";
+describe("tests du guide dans le simulateur", () => {
+  it("les 14 tests unitaires du logiciel passent sur le vrai code du projet", () => {
+    const r = testsLogiciels();
+    expect(r).toHaveLength(14);
+    expect(r.filter(x => !x.ok).map(x => x.titre + " " + x.detail)).toEqual([]);
+  });
+  it("tests d'intégration : tout réussit sur le projet fonctionnel, et la trame d'essai est effacée", () => {
+    const { s } = lancer("fonctionnel", 2);
+    const { resultats, lignes } = testsIntegration(s);
+    expect(resultats.filter(x => !x.ok).map(x => x.titre)).toEqual([]);
+    expect(lignes.at(-1)).toMatch(/Bilan : 7 tests réussis sur 7/);
+    expect(s.base.noeuds.some(n => n.dev_eui === "70b3d57ed00000ff")).toBe(false);
+  });
+  it("tests matériel en mode diagnostic : un montage correct est tout vert", () => {
+    const sc = SCENARIOS.find(x => x.id === "fonctionnel")!;
+    const s = new Simulateur(sc.creer());
+    const h = s.montage.equipements.find(e => e.type === "heltec")!;
+    h.config.source.MODE_DIAGNOSTIC = 1;
+    s.televerser(h.id);
+    s.avancer(5000);
+    const r = testsMateriel(s, h.id);
+    expect(r.filter(x => !x.ok).map(x => `${x.id} ${x.titre} : ${x.detail}`)).toEqual([]);
+  });
+});

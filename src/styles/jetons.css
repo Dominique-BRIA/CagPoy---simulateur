@@ -1,0 +1,77 @@
+/* Jetons de conception : SEULE source des couleurs, rayons, espacements et tailles.
+   Aucune couleur écrite en dur ailleurs.
+   - Fonds neutres, sans teinte bleutée ni violacée.
+   - Le bleu est réservé aux actions (boutons, liens, sélection).
+   - Une information n'est jamais portée par la couleur seule : toujours un mot ou une icône. */
+
+:root, [data-theme="clair"] {
+  --fond: #f7f7f7;
+  --surface: #ffffff;
+  --surface-2: #f1f1ef;
+  --surface-3: #e8e8e5;
+  --texte: #1b1b1b;
+  --texte-doux: #5d5d5a;
+  --texte-faible: #8a8a86;
+  --trait: #e0e0dc;
+  --trait-fort: #c9c9c4;
+
+  --action: #2f5d8a;
+  --action-survol: #264d73;
+  --action-texte: #ffffff;
+  --action-pale: #e6eef6;
+
+  --succes: #2e7a4d;   --succes-pale: #e4f2e9;
+  --attention: #8a5d00; --attention-pale: #fbf0d6;
+  --erreur: #b3261e;   --erreur-pale: #fbe6e4;
+
+  --cable: #9a9a94;
+  --cable-actif: #2f5d8a;
+  --paquet: #2f5d8a;
+  --ombre: 0 1px 2px rgba(0, 0, 0, .06), 0 4px 14px rgba(0, 0, 0, .05);
+  --mono-fond: #fafaf8;
+  --logo: #1d4fb3;            /* bleu du logo CagPoY, réservé au logo */
+}
+
+[data-theme="sombre"] {
+  --fond: #141414;
+  --surface: #1c1c1c;
+  --surface-2: #232323;
+  --surface-3: #2c2c2c;
+  --texte: #ebebea;
+  --texte-doux: #a6a6a2;
+  --texte-faible: #76766f;
+  --trait: #2e2e2c;
+  --trait-fort: #3d3d3a;
+
+  --action: #6f9fd2;
+  --action-survol: #8bb2dc;
+  --action-texte: #10171f;
+  --action-pale: #1c2733;
+
+  --succes: #5cbf86;   --succes-pale: #17291f;
+  --attention: #e0b044; --attention-pale: #2d2412;
+  --erreur: #ef8077;   --erreur-pale: #321816;
+
+  --cable: #5d5d58;
+  --cable-actif: #6f9fd2;
+  --paquet: #6f9fd2;
+  --ombre: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 14px rgba(0, 0, 0, .3);
+  --mono-fond: #181818;
+  --logo: #7aa6ec;
+}
+
+:root {
+  --echelle: 1;                       /* tailles de texte : 0,92 compact, 1 normal, 1,1 confort */
+  --t-xs: calc(11.5px * var(--echelle));
+  --t-s: calc(12.5px * var(--echelle));
+  --t-m: calc(13.5px * var(--echelle));
+  --t-l: calc(15px * var(--echelle));
+  --t-xl: calc(18px * var(--echelle));
+  --r-s: 6px; --r-m: 9px; --r-l: 12px;
+  --e-1: 4px; --e-2: 8px; --e-3: 12px; --e-4: 16px; --e-5: 24px;
+  --police: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --police-mono: "Cascadia Mono", Consolas, "SFMono-Regular", Menlo, monospace;
+  --duree: 160ms;
+}
+
+@media (prefers-reduced-motion: reduce) { :root { --duree: 0ms; } }

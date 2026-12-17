@@ -8,7 +8,7 @@ import { ADC1, brochesDe, tensionMt3608 } from "./catalogue";
 import { analyser, type AnalyseElectrique } from "./electrique";
 import { air, comptesOpc, gauss, hasard } from "./environnement";
 import { gainAntenne, recevoir, sfAdr, tempsAntenne, type FacteurEtalement } from "./radio";
-import { Dhcp, SERVICES, wifi } from "./reseau";
+import { Dhcp, SERVICES, wifi, type EtatWifi } from "./reseau";
 import { DRAP, encoderTrame, enBase64, enHex, type Mesure } from "./trame";
 import type { AppareilChirpStack, Equipement, Montage, ProfilChirpStack } from "./types";
 
@@ -826,6 +826,25 @@ export class Simulateur {
     if (t) { (t.ap.file ??= []).push(commande); this.notifier(); }
   }
 
-  ipDe(eqId: string) { const e = this.eq(eqId); return e ? wifi(this.montage, e, this.dhcp) : { connecte: false }; }
+  /**
+   * Comme essais/test_integration.py : publie sur Mosquitto un message au format de ChirpStack,
+   * sans passer par la radio. Faux si Mosquitto n'est pas démarré.
+   */
+  injecterMqtt(serveurId: string, evenement: any): boolean {
+    if (this.pile.get(serveurId) !== "lancee") return false;
+    this.mqtt.unshift({ t: this.temps, sujet: `application/essai/device/${evenement.deviceInfo.devEui}/event/up`, taille: JSON.stringify(evenement).length });
+    this.nodeRed(this.eq(serveurId)!, { payload: evenement });
+    this.notifier();
+    return true;
+  }
+  /** Efface de la base tout ce qui concerne un appareil (nettoyage après un test). */
+  effacerAppareil(devEui: string) {
+    this.base.mesures = this.base.mesures.filter(m => m.dev_eui !== devEui);
+    this.base.anomalies = this.base.anomalies.filter(a => a.dev_eui !== devEui);
+    this.base.noeuds = this.base.noeuds.filter(n => n.dev_eui !== devEui);
+    this.notifier();
+  }
+
+  ipDe(eqId: string): EtatWifi { const e = this.eq(eqId); return e ? wifi(this.montage, e, this.dhcp) : { connecte: false }; }
   broches(eqId: string) { const e = this.eq(eqId); return e ? brochesDe(e) : []; }
 }
