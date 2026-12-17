@@ -47,8 +47,8 @@ export function verifier(s: Simulateur): Resultat[] {
   /* --------------------------------------------------------- serveur */
   if (srv) {
     const c = srv.config;
-    ajout({ id: "srv-virt", phase: "1. Serveur", titre: "Virtualisation activée", eq: srv.id, onglet: "systeme", guide: "1.1",
-      ok: c.virtualisation, si: "Activée dans le BIOS.", sinon: "Docker en a besoin : l'activer dans le BIOS (F10, Virtualization Technology)." });
+    ajout({ id: "srv-docker", phase: "1. Serveur", titre: "Service Docker démarré", eq: srv.id, onglet: "systeme", guide: "1.1",
+      ok: c.serviceDocker, si: "Docker répond.", sinon: "Docker ne répond pas : sudo systemctl enable --now docker." });
     const manque = [!c.docker && "Docker", !c.python && "Python", !c.node && "Node.js", !c.projetCopie && "le dossier du projet"].filter(Boolean);
     ajout({ id: "srv-logiciels", phase: "1. Serveur", titre: "Logiciels installés", eq: srv.id, onglet: "systeme", guide: "1.2",
       ok: manque.length === 0, si: "Docker, Python, Node.js et le projet sont présents.", sinon: `Il manque : ${manque.join(", ")}.` });
@@ -66,7 +66,7 @@ export function verifier(s: Simulateur): Resultat[] {
     ajout({ id: "srv-parefeu-web", phase: "1. Serveur", titre: "Pare-feu : pages pour les utilisateurs", eq: srv.id, onglet: "reseau", guide: "1.5",
       ok: web.length === 0 ? true : "attention", si: "Grafana et la page CagPoY sont accessibles depuis le Wi-Fi.", sinon: `Ports fermés : ${web.join(", ")}. Les autres postes ne verront pas les pages.` });
     ajout({ id: "srv-pile", phase: "2. Pile logicielle", titre: "Pile démarrée", eq: srv.id, onglet: "systeme", guide: "2.1",
-      ok: s.etatPile(srv.id) === "lancee", si: "ChirpStack, Mosquitto, Node-RED, la base et Grafana tournent.", sinon: "Lancer demarrer.bat sur le serveur." });
+      ok: s.etatPile(srv.id) === "lancee", si: "ChirpStack, Mosquitto, Node-RED, la base et Grafana tournent.", sinon: "Lancer ./demarrer.sh sur le serveur." });
     const secu = [!c.chirpstack.motDePasseChange && "mot de passe admin de ChirpStack", !c.chirpstack.secretChange && "secret de ChirpStack", c.mosquittoAnonyme && "accès anonyme à Mosquitto"].filter(Boolean);
     ajout({ id: "srv-securite", phase: "2. Pile logicielle", titre: "Sécurité avant déploiement", eq: srv.id, onglet: "chirpstack", guide: "2.3",
       ok: secu.length === 0 ? true : "attention", si: "Réglages de sécurité faits.", sinon: `À faire avant un vrai déploiement : ${secu.join(", ")}.` });
@@ -123,7 +123,7 @@ export function verifier(s: Simulateur): Resultat[] {
   /* ------------------------------------------------- programmation */
   if (pc) {
     const c = pc.config;
-    const manque = [!c.ide && "l'outil Arduino", !c.paquetHeltec && "le paquet de cartes Heltec", !c.radiolib && "RadioLib", !c.bme && "Adafruit BME280", !c.pilote && "le pilote USB"].filter(Boolean);
+    const manque = [!c.ide && "l'outil Arduino", !c.paquetHeltec && "le paquet de cartes Heltec", !c.radiolib && "RadioLib", !c.bme && "Adafruit BME280", !c.pilote && "l'accès au port série (groupe dialout)"].filter(Boolean);
     ajout({ id: "pc-outils", phase: "4. Programmation", titre: "Outils de programmation", eq: pc.id, onglet: "config", guide: "4.1",
       ok: manque.length === 0, si: "Tout est installé.", sinon: `Il manque : ${manque.join(", ")}.` });
     ajout({ id: "pc-radiolib", phase: "4. Programmation", titre: "RadioLib en version 7", eq: pc.id, onglet: "config", guide: "4.1",

@@ -56,7 +56,7 @@ function fonctionnel(nom = "Projet fonctionnel"): { m: Montage; q: ReturnType<ty
   Object.assign(h.config.source, { CLE_DEV_EUI: devEui, CLE_APP_KEY: appKey, OPC_SIMULE: 0, MODE_DIAGNOSTIC: 0,
     PLUIE_BRUT_SEC: pluie.cache.brutSec, PLUIE_BRUT_MOUILLE: pluie.cache.brutMouille });
   Object.assign(gw.config, { alimentee: true, ssid: "LABO-IOT", motDePasse: "cagpoy2027", serveur: "192.168.1.10" });
-  Object.assign(srv.config, { virtualisation: true, docker: true, python: true, node: true, projetCopie: true,
+  Object.assign(srv.config, { serviceDocker: true, docker: true, python: true, node: true, projetCopie: true,
     ssid: "LABO-IOT", motDePasse: "cagpoy2027", ipMode: "Fixe", ipFixe: "192.168.1.10",
     pareFeu: { "1700/udp": true, "3001/tcp": true, "3000/tcp": true, "1880/tcp": true, "8080/tcp": true } });
   srv.config.chirpstack = {

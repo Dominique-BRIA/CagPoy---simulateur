@@ -172,14 +172,14 @@ function Assistant() {
   const maillons = chaine(sim);
   const pas = prochainPas(sim);
   const [question, setQuestion] = useState("");
-  const [reponse, setReponse] = useState<{ q: string; enLigne: string | null; fiches: ReturnType<typeof chercher>; attente: boolean } | null>(null);
+  const [reponse, setReponse] = useState<{ q: string; enLigne: string | null; raison?: string; fiches: ReturnType<typeof chercher>; attente: boolean } | null>(null);
   const ctx = useMemo(() => contexte(sim), [sim, reponse?.q]);
   const demander = async () => {
     const q = question.trim();
     if (!q) return;
     setReponse({ q, enLigne: null, fiches: chercher(q), attente: true });
     const r = await demanderEnLigne(q, ctx);
-    setReponse(x => x && x.q === q ? { ...x, enLigne: r, attente: false } : x);
+    setReponse(x => x && x.q === q ? { ...x, enLigne: r.reponse ?? null, raison: r.erreur, attente: false } : x);
   };
   return (
     <div className="assistant">
@@ -208,7 +208,7 @@ function Assistant() {
           <div className="pile">
             {reponse.attente && <span className="faible">L'assistant réfléchit…</span>}
             {reponse.enLigne && <div className="bloc reponse">{reponse.enLigne}</div>}
-            {!reponse.attente && !reponse.enLigne && <span className="faible">Assistant en ligne indisponible : voici l'aide intégrée.</span>}
+            {!reponse.attente && !reponse.enLigne && <span className="faible">Assistant en ligne indisponible{reponse.raison ? ` (${reponse.raison})` : ""} : voici l'aide intégrée.</span>}
             {reponse.fiches.map(f => <div key={f.titre} className="bloc pile"><strong>{f.titre}</strong><span>{f.texte}</span>{f.guide && <span className="faible">Guide, section {f.guide}</span>}</div>)}
             {!reponse.attente && !reponse.enLigne && !reponse.fiches.length && <span className="faible">Aucune fiche ne correspond. Suivre le prochain pas ci-dessus, ou lancer la vérification.</span>}
           </div>)}

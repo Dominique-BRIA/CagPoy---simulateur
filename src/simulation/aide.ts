@@ -78,7 +78,7 @@ export const FICHES: Fiche[] = [
   { titre: "Ouvrir le pare-feu", mots: ["pare-feu", "parefeu", "port", "1700", "3000", "1880", "bloque"], guide: "1.5",
     texte: "1700/udp pour la passerelle (3001/tcp en Basic Station), 3000/tcp pour Grafana, 1880/tcp pour Node-RED et la page CagPoY, 8080/tcp pour l'interface de ChirpStack." },
   { titre: "La compilation échoue", mots: ["compilation", "televerser", "arduino", "radiolib", "erreur", "build"], guide: "4.1",
-    texte: "Installer le paquet de cartes Heltec, RadioLib en version 7.x (pas la 8), Adafruit BME280, le pilote USB, et choisir la carte « Heltec Wireless Stick Lite(V3) »." },
+    texte: "Installer le paquet de cartes Heltec, RadioLib en version 7.x (pas la 8), Adafruit BME280, donner l'accès au port série (sudo usermod -aG dialout $USER), et choisir la carte « Heltec Wireless Stick Lite(V3) »." },
   { titre: "Faire les tests unitaires du matériel", mots: ["test", "unitaire", "diagnostic", "materiel", "menu"], guide: "11.2",
     texte: "Dans config.h, MODE_DIAGNOSTIC = 1, téléverser, puis taper une lettre dans le moniteur série : l, i, b, v, p, a, 5, o, r, m. Remettre 0 avant l'installation." },
   { titre: "Faire les tests d'intégration", mots: ["integration", "test", "chaine", "bout"], guide: "11.4",
@@ -103,16 +103,16 @@ export function contexte(s: Simulateur): string {
   return `CHAÎNE DU NŒUD\n${ch}\n\nRÈGLES NON RESPECTÉES\n${regles || "(aucune)"}\n\nDERNIÈRES LIGNES DU MONITEUR SÉRIE\n${serie || "(vide)"}`;
 }
 
-/** Interroge l'assistant en ligne (fonction /api/aide). Renvoie null si indisponible. */
-export async function demanderEnLigne(question: string, ctx: string): Promise<string | null> {
+/** Interroge l'assistant en ligne (fonction /api/aide) : la réponse, ou la raison de l'échec. */
+export async function demanderEnLigne(question: string, ctx: string): Promise<{ reponse?: string; erreur?: string }> {
   try {
     const ctrl = new AbortController();
-    const minuterie = setTimeout(() => ctrl.abort(), 20000);
+    const minuterie = setTimeout(() => ctrl.abort(), 25000);
     const r = await fetch("/api/aide", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question, contexte: ctx }), signal: ctrl.signal });
     clearTimeout(minuterie);
-    if (!r.ok) return null;
-    const d = await r.json();
-    return typeof d.reponse === "string" ? d.reponse : null;
-  } catch { return null; }
+    const d = await r.json().catch(() => ({}));
+    if (r.ok && typeof d.reponse === "string") return { reponse: d.reponse };
+    return { erreur: typeof d.erreur === "string" ? d.erreur : r.status === 404 ? "Assistant en ligne absent de cette version." : undefined };
+  } catch { return { erreur: "Pas de réponse du serveur." }; }
 }

@@ -1,4 +1,5 @@
 // Terminal simulé : les commandes du guide de montage, avec des sorties fidèles.
+// Linux d'abord (l'équipe travaille sous Ubuntu) ; les commandes Windows sont aussi comprises.
 import type { Simulateur } from "./moteur";
 import { SOUS_RESEAU } from "./reseau";
 import { testsIntegration, testsLogiciels } from "./tests";
@@ -20,7 +21,7 @@ const CONTENEURS: [string, string, string][] = [
 ];
 
 export function invite(m: Equipement): string {
-  return m.type === "serveur" ? "C:\\Users\\labo\\iot-cagpoy>" : m.type === "pcprog" ? "C:\\Users\\labo\\Arduino>" : "C:\\Users\\etudiant>";
+  return m.type === "serveur" ? "labo@serveur-labo:~/iot-cagpoy$" : m.type === "pcprog" ? "labo@poste-arduino:~/Arduino$" : "etudiant@poste-etudiant:~$";
 }
 
 /** Découpe une ligne de commande en respectant les guillemets. */
@@ -29,38 +30,52 @@ function mots(ligne: string): string[] {
   for (const m of ligne.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)) r.push(m[1] ?? m[2] ?? m[3]);
   return r;
 }
-const inconnue = (c: string) => [`'${c}' n'est pas reconnu en tant que commande interne`, "ou externe, un programme exécutable ou un fichier de commandes."];
+const inconnue = (c: string) => [`${c} : commande introuvable`];
+const PAQUETS: Record<string, string> = { docker: "docker.io", python3: "python3", node: "nodejs", "arduino-cli": "arduino-cli (voir arduino.cc)" };
+const absente = (c: string) => [`La commande « ${c} » n'a pas été trouvée, mais peut être installée avec :`, `sudo apt install ${PAQUETS[c] ?? c}`];
 
 export function aide(m: Equipement): string[] {
-  const commun = ["  ipconfig                      adresse de cet ordinateur", "  ping <adresse>                tester la liaison réseau",
-    "  curl <url>                    interroger une page (ex. http://192.168.1.10:1880/cagpoy)", "  cls                           effacer l'écran"];
+  const commun = ["  ip a  |  hostname -I           adresse de cet ordinateur", "  ping -c 4 <adresse>           tester la liaison réseau",
+    "  curl <url>                    interroger une page (ex. http://192.168.1.10:1880/cagpoy)", "  ls, pwd, whoami, clear",
+    "Les commandes Windows sont aussi comprises : ipconfig, dir, cls, demarrer.bat, netsh, python."];
   if (m.type === "pcprog") return ["Commandes disponibles :", "  arduino-cli board list", "  arduino-cli core list", "  arduino-cli lib list",
-    "  arduino-cli compile --fqbn <carte> code/cagpoy-noeud", "  arduino-cli upload -p COM3 --fqbn <carte> code/cagpoy-noeud",
-    "  arduino-cli monitor -p COM3 -c baudrate=115200", ...commun];
+    "  arduino-cli compile --fqbn <carte> code/cagpoy-noeud", "  arduino-cli upload -p /dev/ttyUSB0 --fqbn <carte> code/cagpoy-noeud",
+    "  arduino-cli monitor -p /dev/ttyUSB0 -c baudrate=115200", "  sudo usermod -aG dialout $USER   accès au port série", ...commun];
   if (m.type !== "serveur") return ["Commandes disponibles :", ...commun];
-  return ["Commandes disponibles (celles du guide de montage) :", "  demarrer.bat [arreter]        démarrer ou arrêter la pile", "  docker ps                     conteneurs en marche",
-    "  docker logs <conteneur> [--tail N]", "  docker exec chirpstack-cagpoy-db-1 psql -U cagpoy -d cagpoy -c \"SELECT ...\"",
+  return ["Commandes disponibles (celles du guide de montage) :", "  ./demarrer.sh [arreter]       démarrer ou arrêter la pile",
+    "  docker ps                     conteneurs en marche", "  docker logs <conteneur> [--tail N]",
+    "  docker exec chirpstack-cagpoy-db-1 psql -U cagpoy -d cagpoy -c \"SELECT ...\"",
     "  docker exec chirpstack-mosquitto-1 mosquitto_sub -t \"application/#\" -v -C 1",
-    "  netsh advfirewall firewall add rule name=\"CagPoY\" dir=in action=allow protocol=UDP localport=1700",
-    "  node --test essais/tests-unitaires.test.js", "  python essais/test_integration.py", ...commun];
+    "  sudo systemctl enable --now docker", "  sudo ufw allow 1700/udp  |  sudo ufw status",
+    "  node --test essais/tests-unitaires.test.js", "  python3 essais/test_integration.py", ...commun];
 }
 
 export function executer(s: Simulateur, machineId: string, ligne: string): Sortie {
   const m = s.eq(machineId)!;
   const a = mots(ligne.trim());
   if (!a.length) return { lignes: [] };
+  if (a[0] === "sudo" && a.length > 1) a.shift();
   const [c, ...arg] = a;
   const cmd = c.toLowerCase().replace(/\.exe$/, "");
   if (["aide", "help", "?"].includes(cmd)) return { lignes: aide(m) };
   if (["cls", "clear"].includes(cmd)) return { lignes: [], effacer: true };
-  if (cmd === "ipconfig" || (cmd === "ip" && arg[0] === "a")) return { lignes: ipconfig(s, m) };
-  if (cmd === "ping") return { lignes: ping(s, m, arg.find(x => !x.startsWith("-")) ?? "") };
+  if (cmd === "ipconfig") return { lignes: ipconfig(s, m) };
+  if ((cmd === "ip" && /^a(ddr(ess)?)?$/.test(arg[0] ?? "")) || cmd === "ifconfig") return { lignes: ipLinux(s, m, cmd) };
+  if (cmd === "hostname") return { lignes: [arg[0] === "-I" ? (s.ipDe(m.id).ip ?? "") : nomMachine(m)] };
+  if (cmd === "whoami") return { lignes: [m.type === "poste" ? "etudiant" : "labo"] };
+  if (cmd === "pwd") return { lignes: [repertoire(m)] };
+  if (cmd === "ping") {
+    const ip = arg.filter((x, i) => !x.startsWith("-") && arg[i - 1] !== "-c" && arg[i - 1] !== "-n")[0] ?? "";
+    if (arg.includes("-n")) return { lignes: ping(s, m, ip) };     // syntaxe Windows
+    return { lignes: pingLinux(s, m, ip, arg.includes("-c") ? Number(arg[arg.indexOf("-c") + 1]) || 4 : 4) };
+  }
   if (cmd === "curl") return { lignes: curl(s, m, arg.find(x => /^https?:|^\d|^localhost/.test(x)) ?? "") };
   if (m.type === "pcprog") return arduino(s, m, cmd, arg);
   if (m.type !== "serveur") return { lignes: inconnue(c) };
 
   const cf = m.config;
-  if (cmd === "dir" || cmd === "ls") return { lignes: cf.projetCopie ? [" Répertoire de C:\\Users\\labo\\iot-cagpoy", "", "  chirpstack  code  document  essais  installation  ml  nodered  simulateur", "  demarrer.bat  demarrer.sh  demonstration.ps1"] : ["Le chemin d'accès spécifié est introuvable."] };
+  if (cmd === "ls" || cmd === "dir") return { lignes: cf.projetCopie ? ["chirpstack  code  demarrer.bat  demarrer.sh  demonstration.ps1  document  essais  installation  ml  nodered  simulateur"] : ["ls: impossible d'accéder à '.': Aucun fichier ou dossier de ce type"] };
+  if (cmd === "bash" && /demarrer\.sh$/.test(arg[0] ?? "")) return executer(s, machineId, ["./demarrer.sh", ...arg.slice(1)].join(" "));
   if (cmd === "demarrer.bat" || cmd === "./demarrer.sh" || cmd === "demarrer") {
     const avant = (s.serveurConsole.get(m.id) ?? []).length;
     if (arg[0] === "arreter") s.arreterPile(m.id); else s.lancerPile(m.id);
@@ -69,8 +84,8 @@ export function executer(s: Simulateur, machineId: string, ligne: string): Sorti
     return { lignes, attente: enCours ? { type: "console", depuis: (s.serveurConsole.get(m.id) ?? []).length, reste: 99 } : undefined };
   }
   if (cmd === "docker") {
-    if (!cf.docker) return { lignes: inconnue("docker") };
-    if (!cf.virtualisation) return { lignes: ["error during connect: Get \"http://%2F%2F.%2Fpipe%2FdockerDesktopLinuxEngine/v1.51/containers/json\": open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified."] };
+    if (!cf.docker) return { lignes: absente("docker") };
+    if (!cf.serviceDocker) return { lignes: ["Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?"] };
     const lancee = s.etatPile(m.id) !== "arretee";
     if (arg[0] === "ps") {
       const t = ["CONTAINER ID   IMAGE                                   STATUS          PORTS                       NAMES"];
@@ -103,13 +118,40 @@ export function executer(s: Simulateur, machineId: string, ligne: string): Sorti
     s.modifie();
     return { lignes: ["Ok.", ""] };
   }
-  if (cmd === "ufw" || (cmd === "sudo" && arg[0] === "ufw")) return { lignes: ["Ce serveur fonctionne sous Windows : utiliser netsh advfirewall (voir « aide »)."] };
+  if (cmd === "ufw") {
+    if (ligne.trim().split(/\s+/)[0] !== "sudo") return { lignes: ["ERROR: You need to be root to run this script"] };
+    if (arg[0] === "status") {
+      const ouverts = Object.entries(cf.pareFeu as Record<string, boolean>).filter(([, v]) => v).map(([p]) => p);
+      return { lignes: ["Status: active", "", "To                         Action      From", "--                         ------      ----",
+        ...ouverts.map(p => `${p.padEnd(26)} ALLOW       Anywhere`)] };
+    }
+    if (arg[0] === "allow" || arg[0] === "deny") {
+      const r = (arg[1] ?? "").match(/^(\d+)\/(udp|tcp)$/i);
+      if (!r) return { lignes: ["ERROR: Wrong number of arguments"] };
+      cf.pareFeu[`${r[1]}/${r[2].toLowerCase()}`] = arg[0] === "allow";
+      s.modifie();
+      return { lignes: ["Rule added", "Rule added (v6)"] };
+    }
+    if (arg[0] === "enable") return { lignes: ["Firewall is active and enabled on system startup"] };
+    return { lignes: ["Usage : sudo ufw allow <port>/<udp|tcp> | sudo ufw status"] };
+  }
+  if (cmd === "systemctl" && arg.includes("docker") && /^(start|enable|restart)$/.test(arg[0] ?? "")) {
+    if (!cf.docker) return { lignes: ["Failed to start docker.service: Unit docker.service not found."] };
+    cf.serviceDocker = true; s.modifie();
+    return { lignes: arg.includes("enable") ? ["Created symlink /etc/systemd/system/multi-user.target.wants/docker.service → /lib/systemd/system/docker.service."] : [] };
+  }
+  if (cmd === "systemctl" && arg.includes("docker")) {
+    if (!cf.docker) return { lignes: ["Unit docker.service could not be found."] };
+    const actif = cf.serviceDocker;
+    return { lignes: ["● docker.service - Docker Application Container Engine", `     Active: ${actif ? "active (running)" : "failed (Result: exit-code)"}`,
+      ...(actif ? [] : ["Démarrer : sudo systemctl enable --now docker"])] };
+  }
   if (cmd === "node" && arg.includes("--test")) {
     const r = testsLogiciels();
     return { lignes: [...r.map(x => `${x.ok ? "✔" : "✖"} ${x.titre}`), `ℹ tests ${r.length}`, `ℹ pass ${r.filter(x => x.ok).length}`, `ℹ fail ${r.filter(x => !x.ok).length}`] };
   }
-  if (/python|py$/.test(cmd) && arg.some(x => x.includes("test_integration"))) {
-    if (!cf.python) return { lignes: inconnue(c) };
+  if (/^(python3?|py)$/.test(cmd) && arg.some(x => x.includes("test_integration"))) {
+    if (!cf.python) return { lignes: absente("python3") };
     return { lignes: testsIntegration(s).lignes };
   }
   return { lignes: inconnue(c) };
@@ -143,6 +185,32 @@ function ipconfig(s: Simulateur, m: Equipement): string[] {
   if (!w.connecte) return ["Carte réseau sans fil Wi-Fi :", "", "   Statut du média. . . . . . . . . . . . : Média déconnecté"];
   return ["Carte réseau sans fil Wi-Fi :", "", `   Adresse IPv4. . . . . . . . . . . . . .: ${w.ip}`, "   Masque de sous-réseau. . . . . . . . . : 255.255.255.0",
     `   Passerelle par défaut. . . . . . . . . : ${SOUS_RESEAU}1`];
+}
+
+const nomMachine = (m: Equipement) => m.type === "serveur" ? "serveur-labo" : m.type === "pcprog" ? "poste-arduino" : "poste-etudiant";
+const repertoire = (m: Equipement) => m.type === "serveur" ? "/home/labo/iot-cagpoy" : m.type === "pcprog" ? "/home/labo/Arduino" : "/home/etudiant";
+
+function ipLinux(s: Simulateur, m: Equipement, cmd: string): string[] {
+  const w = s.ipDe(m.id);
+  const mac = (m.cache.mac ?? "00:00:00:00:00:00").toLowerCase();
+  if (cmd === "ifconfig") return w.connecte
+    ? ["wlan0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500", `        inet ${w.ip}  netmask 255.255.255.0  broadcast ${SOUS_RESEAU}255`, `        ether ${mac}  txqueuelen 1000  (Ethernet)`]
+    : ["wlan0: flags=4099<UP,BROADCAST,MULTICAST>  mtu 1500", `        ether ${mac}  txqueuelen 1000  (Ethernet)`];
+  return ["1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 state UNKNOWN", "    inet 127.0.0.1/8 scope host lo",
+    `2: wlan0: <BROADCAST,MULTICAST${w.connecte ? ",UP,LOWER_UP" : ""}> mtu 1500 state ${w.connecte ? "UP" : "DOWN"}`, `    link/ether ${mac} brd ff:ff:ff:ff:ff:ff`,
+    ...(w.connecte ? [`    inet ${w.ip}/24 brd ${SOUS_RESEAU}255 scope global dynamic wlan0`] : [])];
+}
+
+function pingLinux(s: Simulateur, m: Equipement, ip: string, n: number): string[] {
+  if (!ip) return ["ping: usage error: Destination address required"];
+  if (!s.ipDe(m.id).connecte) return ["ping: connect: Network is unreachable"];
+  const cible = ip === `${SOUS_RESEAU}1` || s.montage.equipements.some(e => ["serveur", "passerelle", "poste"].includes(e.type) && s.ipDe(e.id).ip === ip);
+  const k = Math.min(n, 10);
+  const l = [`PING ${ip} (${ip}) 56(84) bytes of data.`];
+  if (cible) for (let i = 1; i <= k; i++) l.push(`64 bytes from ${ip}: icmp_seq=${i} ttl=64 time=${(1.8 + i * 0.7).toFixed(1)} ms`);
+  else l.push(`From ${s.ipDe(m.id).ip} icmp_seq=1 Destination Host Unreachable`);
+  l.push("", `--- ${ip} ping statistics ---`, `${k} packets transmitted, ${cible ? k : 0} received, ${cible ? 0 : 100}% packet loss`);
+  return l;
 }
 
 function ping(s: Simulateur, m: Equipement, ip: string): string[] {
@@ -223,13 +291,14 @@ export function sql(s: Simulateur, requete: string): string[] {
 
 /* -------------------------------------------------------------- arduino-cli */
 function arduino(s: Simulateur, pc: Equipement, cmd: string, arg: string[]): Sortie {
+  if (cmd === "usermod" && arg.includes("dialout")) { pc.config.pilote = true; s.modifie(); return { lignes: ["(se déconnecter puis se reconnecter pour que le groupe dialout s'applique)"] }; }
   if (cmd !== "arduino-cli") return { lignes: inconnue(cmd) };
-  if (!pc.config.ide) return { lignes: inconnue("arduino-cli") };
+  if (!pc.config.ide) return { lignes: absente("arduino-cli") };
   const cable = s.montage.cables.find(c => (c.a.eq === pc.id && c.a.br === "USB") || (c.b.eq === pc.id && c.b.br === "USB"));
   const carteId = cable ? (cable.a.eq === pc.id ? cable.b.eq : cable.a.eq) : undefined;
-  const port = carteId && pc.config.pilote ? "COM3" : null;
+  const port = carteId ? "/dev/ttyUSB0" : null;
   const [sous] = arg;
-  if (sous === "board" && arg[1] === "list") return { lignes: ["Port Protocol Type              Board Name FQBN Core", ...(port ? ["COM3 serial    Serial Port (USB) Unknown"] : [])] };
+  if (sous === "board" && arg[1] === "list") return { lignes: ["Port Protocol Type              Board Name FQBN Core", ...(port ? ["/dev/ttyUSB0 serial    Serial Port (USB) Unknown"] : [])] };
   if (sous === "core" && arg[1] === "list") return { lignes: ["ID                 Installé Latest Name", ...(pc.config.paquetHeltec ? [`Heltec-esp32:esp32 ${pc.config.paquetHeltec}    3.3.8  Heltec ESP32 Series Arduino Develop Environment`] : [])] };
   if (sous === "lib" && arg[1] === "list") return { lignes: ["Name                Installé", ...(pc.config.radiolib ? [`RadioLib            ${pc.config.radiolib}`] : []), ...(pc.config.bme ? ["Adafruit BME280 Library 2.3.0"] : [])] };
   if (sous === "compile" || sous === "upload") {
@@ -245,8 +314,9 @@ function arduino(s: Simulateur, pc: Equipement, cmd: string, arg: string[]): Sor
   }
   if (sous === "monitor") {
     if (!port) return { lignes: ["Error opening serial port: no such port"] };
+    if (!pc.config.pilote) return { lignes: ["Error opening serial port '/dev/ttyUSB0': Permission denied"] };
     const l = s.serie.get(carteId!) ?? [];
-    return { lignes: ["Monitor port settings:", "  baudrate=115200", "Connecting to COM3. Press CTRL-C to exit.", ...l.slice(-15)], attente: { type: "serie", depuis: l.length, reste: 9999 } };
+    return { lignes: ["Monitor port settings:", "  baudrate=115200", "Connecting to /dev/ttyUSB0. Press CTRL-C to exit.", ...l.slice(-15)], attente: { type: "serie", depuis: l.length, reste: 9999 } };
   }
   return { lignes: ["Usage : arduino-cli board list | core list | lib list | compile | upload | monitor"] };
 }

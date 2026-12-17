@@ -31,7 +31,7 @@ export function Terminal() {
   const lancer = () => {
     const ligne = saisie;
     const r = executer(sim, actif.id, ligne);
-    const base = r.effacer ? [] : [...ses.lignes, invite(actif) + ligne, ...r.lignes];
+    const base = r.effacer ? [] : [...ses.lignes, invite(actif) + " " + ligne, ...r.lignes];
     setSessions(x => ({ ...x, [actif.id]: { lignes: base.slice(-500), attente: r.attente, historique: ligne.trim() ? [...ses.historique, ligne] : ses.historique } }));
     setSaisie(""); setPos(-1);
   };

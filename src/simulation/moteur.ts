@@ -67,6 +67,8 @@ export class Simulateur {
 
   constructor(montage: Montage) {
     this.montage = montage;
+    // Anciennes sauvegardes : « virtualisation » est devenu « serviceDocker » (serveur sous Linux).
+    for (const e of montage.equipements) if (e.type === "serveur" && e.config.serviceDocker === undefined) { e.config.serviceDocker = e.config.virtualisation ?? false; delete e.config.virtualisation; }
     this.elec = analyser(montage, {});
     this.planifier(this.temps + 30e3, "statistiques des passerelles", () => this.statsPasserelles());
     this.planifier(this.temps + 300e3, "surveillance des silences", () => this.silences());
@@ -653,17 +655,16 @@ export class Simulateur {
   /* ------------------------------------------------ actions : serveur */
   etatPile(id: string) { return this.pile.get(id) ?? "arretee"; }
 
-  /** Comme demarrer.bat : contrôles, puis démarrage des services. */
+  /** Comme demarrer.sh : contrôles des prérequis, puis démarrage des services. */
   lancerPile(id: string) {
     const s = this.eq(id)!;
     const c = s.config;
     const ecrire = (t: string) => this.console(id, t);
-    ecrire("> demarrer.bat");
-    if (!c.projetCopie) { ecrire("Le chemin d'accès spécifié est introuvable."); return this.notifier(); }
-    if (!c.python) { ecrire("Python absent : installer Python 3 depuis python.org"); return this.notifier(); }
-    if (!c.virtualisation) { ecrire("La virtualisation est desactivee dans le BIOS : touche F10 au demarrage, System Configuration, Virtualization Technology, Enabled."); ecrire("En attendant : demarrer.bat sans-docker"); return this.notifier(); }
-    if (!c.docker) { ecrire("'docker' n'est pas reconnu en tant que commande interne"); ecrire("ou externe, un programme exécutable ou un fichier de commandes."); return this.notifier(); }
-    if (!c.node) { ecrire("'node-red' n'est pas reconnu en tant que commande interne"); return this.notifier(); }
+    ecrire("> ./demarrer.sh");
+    if (!c.projetCopie) { ecrire("bash: ./demarrer.sh: Aucun fichier ou dossier de ce type"); return this.notifier(); }
+    const absente = !c.docker ? "docker" : !c.node ? "node" : !c.python ? "python3" : "";
+    if (absente) { ecrire(`Commande absente : ${absente} (voir les prérequis en tête du script)`); ecrire("Prérequis : sudo apt install docker.io docker-compose-v2 nodejs npm python3-venv"); return this.notifier(); }
+    if (!c.serviceDocker) { ecrire("Docker ne répond pas : sudo systemctl start docker"); return this.notifier(); }
     this.pile.set(id, "demarrage");
     ecrire("Ports : MQTT 1883, Node-RED 1880, base 5440, Grafana 3000");
     ecrire("== Demarrage des bases et de Mosquitto");
@@ -680,7 +681,7 @@ export class Simulateur {
     });
     this.notifier();
   }
-  arreterPile(id: string) { this.pile.set(id, "arretee"); this.console(id, "> demarrer.bat arreter\nTout est arrete, donnees gardees."); this.retirerTaches("pile:" + id); this.notifier(); }
+  arreterPile(id: string) { this.pile.set(id, "arretee"); this.console(id, "> ./demarrer.sh arreter\nConteneurs arrêtés, données gardées."); this.retirerTaches("pile:" + id); this.notifier(); }
 
   /** Redémarrage du PC : sans adresse fixe ni réservation, le DHCP peut en donner une autre. */
   redemarrerServeur(id: string) {
@@ -703,7 +704,7 @@ export class Simulateur {
     if (!pc || pc.type !== "pcprog") { j.push("Aucun port série : relier la carte au poste de programmation par un câble USB."); return fin(false); }
     const c = pc.config;
     if (!c.ide) { j.push("L'outil Arduino n'est pas installé sur ce poste."); return fin(false); }
-    if (!c.pilote) { j.push("Aucun port COM détecté : le pilote du convertisseur USB-série (CP210x) n'est pas installé."); return fin(false); }
+    if (!c.pilote) { j.push("Error opening serial port '/dev/ttyUSB0': Permission denied", "Ajouter l'utilisateur au groupe dialout : sudo usermod -aG dialout $USER, puis se reconnecter."); return fin(false); }
     if (!c.carte) { j.push("Aucune carte sélectionnée (Outils → Carte)."); return fin(false); }
     if (!c.paquetHeltec && c.carte.startsWith("Heltec")) { j.push("Error during build: Platform 'Heltec-esp32:esp32' not found: platform not installed"); return fin(false); }
     if (!c.radiolib) { j.push("cagpoy-noeud.ino:22:10: fatal error: RadioLib.h: No such file or directory", "compilation terminated.", "Error during build: exit status 1"); return fin(false); }

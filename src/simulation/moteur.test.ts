@@ -169,7 +169,7 @@ describe("tests du guide dans le simulateur", () => {
   });
 });
 
-import { executer, suite } from "./terminal";
+import { executer, invite, suite } from "./terminal";
 describe("environnement réglé à la main", () => {
   it("une averse : le capteur de pluie passe à 100 dans les mesures", () => {
     const sc = SCENARIOS.find(x => x.id === "fonctionnel")!;
@@ -211,9 +211,24 @@ describe("terminal", () => {
     expect(x.fini).toBe(true);
     expect(x.lignes[0]).toMatch(/^application\/.+\/event\/up /);
   });
-  it("sans virtualisation, docker répond comme sous Windows", () => {
-    srv.config.virtualisation = false;
-    expect(executer(s, srv.id, "docker ps").lignes[0]).toContain("dockerDesktopLinuxEngine");
-    srv.config.virtualisation = true;
+  it("service Docker arrêté : message de Linux, puis systemctl le démarre", () => {
+    srv.config.serviceDocker = false;
+    expect(executer(s, srv.id, "docker ps").lignes[0]).toContain("unix:///var/run/docker.sock");
+    executer(s, srv.id, "sudo systemctl enable --now docker");
+    expect(srv.config.serviceDocker).toBe(true);
+  });
+  it("commandes Linux d'abord : invite, ip a, ping -c, ufw, inconnue", () => {
+    expect(invite(srv)).toBe("labo@serveur-labo:~/iot-cagpoy$");
+    expect(executer(s, srv.id, "ip a").lignes.join("\n")).toContain("inet 192.168.1.10/24");
+    expect(executer(s, srv.id, "hostname -I").lignes[0]).toBe("192.168.1.10");
+    const p = executer(s, srv.id, "ping -c 2 192.168.1.1").lignes;
+    expect(p.at(-1)).toBe("2 packets transmitted, 2 received, 0% packet loss");
+    srv.config.pareFeu["3000/tcp"] = false;
+    expect(executer(s, srv.id, "ufw allow 3000/tcp").lignes[0]).toContain("root");
+    expect(executer(s, srv.id, "sudo ufw allow 3000/tcp").lignes[0]).toBe("Rule added");
+    expect(srv.config.pareFeu["3000/tcp"]).toBe(true);
+    expect(executer(s, srv.id, "sudo ufw status").lignes.join("\n")).toContain("3000/tcp");
+    expect(executer(s, srv.id, "frobnique").lignes[0]).toBe("frobnique : commande introuvable");
+    expect(executer(s, srv.id, "sudo docker ps").lignes.length).toBeGreaterThan(5);
   });
 });

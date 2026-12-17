@@ -79,7 +79,7 @@ export function PosteProgrammation({ eq }: { eq: Equipement }) {
   return (
     <div className="pile">
       <Case obj={c} cle="ide" libelle="Outil Arduino installé" />
-      <Case obj={c} cle="pilote" libelle="Pilote USB-série (CP210x) installé" />
+      <Case obj={c} cle="pilote" libelle="Accès au port série (groupe dialout)" />
       <Choix obj={c} cle="paquetHeltec" libelle="Paquet de cartes Heltec ESP32" options={[["", "(non installé)"], ["3.3.8", "3.3.8"]]} />
       <Choix obj={c} cle="radiolib" libelle="Bibliothèque RadioLib" options={OPTIONS.radiolib.map(v => [v, v || "(non installée)"] as [string, string])} />
       <Case obj={c} cle="bme" libelle="Bibliothèque Adafruit BME280 installée" />

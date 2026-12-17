@@ -4,7 +4,7 @@ import type { Equipement, Montage } from "./types";
 export const SOUS_RESEAU = "192.168.1.";
 
 export interface ServicePile { nom: string; port: number; proto: "tcp" | "udp"; localSeulement?: boolean }
-/** Services publiés par la pile Docker et Node-RED (comme demarrer.bat). */
+/** Services publiés par la pile Docker et Node-RED (comme demarrer.sh). */
 export const SERVICES: Record<string, ServicePile> = {
   chirpstack: { nom: "ChirpStack", port: 8080, proto: "tcp" },
   pont: { nom: "Pont de passerelle (Semtech UDP)", port: 1700, proto: "udp" },

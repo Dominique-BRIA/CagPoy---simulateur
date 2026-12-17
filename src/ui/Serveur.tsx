@@ -15,18 +15,18 @@ export function Systeme({ eq }: { eq: Equipement }) {
   const pile = sim.etatPile(eq.id);
   return (
     <div className="pile">
-      <h4 className="section-titre">Préparation de l'ordinateur</h4>
-      <Case obj={c} cle="virtualisation" libelle="Virtualisation activée dans le BIOS" aide="F10, Virtualization Technology" />
-      <Case obj={c} cle="docker" libelle="Docker installé" />
-      <Case obj={c} cle="python" libelle="Python 3 installé" />
-      <Case obj={c} cle="node" libelle="Node.js installé" />
+      <h4 className="section-titre">Préparation de l'ordinateur (Ubuntu)</h4>
+      <Case obj={c} cle="docker" libelle="Docker et Docker Compose installés" aide="sudo apt install docker.io docker-compose-v2" />
+      <Case obj={c} cle="serviceDocker" libelle="Service Docker démarré" aide="sudo systemctl enable --now docker" />
+      <Case obj={c} cle="python" libelle="Python 3 installé" aide="sudo apt install python3-venv" />
+      <Case obj={c} cle="node" libelle="Node.js et npm installés" aide="sudo apt install nodejs npm" />
       <Case obj={c} cle="projetCopie" libelle="Dossier du projet iot-cagpoy copié" />
       <h4 className="section-titre">Lanceur</h4>
       <div className="ligne">
         <Etat genre={pile === "lancee" ? "ok" : "neutre"}>{pile === "lancee" ? "Pile démarrée" : pile === "demarrage" ? "Démarrage en cours" : "Pile arrêtée"}</Etat>
       </div>
       <div className="ligne">
-        <button className="btn principal" onClick={() => sim.lancerPile(eq.id)} disabled={pile !== "arretee"}><Play size={15} />demarrer.bat</button>
+        <button className="btn principal" onClick={() => sim.lancerPile(eq.id)} disabled={pile !== "arretee"}><Play size={15} />./demarrer.sh</button>
         <button className="btn" onClick={() => sim.arreterPile(eq.id)} disabled={pile === "arretee"}><Power size={15} />Arrêter</button>
         <button className="btn" onClick={() => sim.redemarrerServeur(eq.id)} title="Redémarre l'ordinateur : en DHCP, son adresse peut changer"><RotateCcw size={15} />Redémarrer le PC</button>
       </div>
@@ -50,7 +50,7 @@ export function Reseau({ eq }: { eq: Equipement }) {
         {c.ipMode === "Fixe" && <Texte obj={c} cle="ipFixe" libelle="Adresse fixe" mono />}
       </div>
       <p className="faible">Adresse MAC : <span className="mono">{eq.cache.mac}</span> (pour une réservation dans le point d'accès).</p>
-      <h4 className="section-titre">Pare-feu : ports entrants ouverts</h4>
+      <h4 className="section-titre">Pare-feu (ufw) : ports entrants ouverts</h4>
       {Object.keys(c.pareFeu).map(p => <Case key={p} obj={c.pareFeu} cle={p} libelle={<span className="mono">{p}</span>} aide={{
         "1700/udp": "passerelle (Semtech UDP)", "3001/tcp": "passerelle (Basic Station)", "3000/tcp": "Grafana", "1880/tcp": "Node-RED et page CagPoY", "8080/tcp": "interface de ChirpStack" }[p]} />)}
     </div>

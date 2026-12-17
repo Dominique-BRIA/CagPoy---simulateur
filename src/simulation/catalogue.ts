@@ -111,7 +111,7 @@ export const TYPES: Record<TypeEquipement, DefinitionType> = {
     description: "PC du laboratoire : ChirpStack, Mosquitto, Node-RED, PostgreSQL et Grafana.",
     broches: () => [],
     config: () => ({
-      virtualisation: false, docker: false, python: false, node: false, projetCopie: false,
+      serviceDocker: false, docker: false, python: false, node: false, projetCopie: false,
       ssid: "", motDePasse: "", ipMode: "DHCP", ipFixe: "192.168.1.10",
       pareFeu: { "1700/udp": false, "3001/tcp": false, "3000/tcp": false, "1880/tcp": false, "8080/tcp": false },
       chirpstack: { motDePasseChange: false, secretChange: false, passerelles: [], profils: [], applications: [] },

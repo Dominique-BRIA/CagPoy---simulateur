@@ -98,7 +98,7 @@ details summary { cursor: pointer; color: var(--texte-doux); font-size: var(--t-
 .regle-texte { flex: 1; display: flex; flex-direction: column; font-size: var(--t-s); }
 .regle-texte .faible { display: inline-flex; align-items: center; gap: 4px; }
 .ic-ok { color: var(--succes); } .ic-erreur { color: var(--erreur); } .ic-attention { color: var(--attention); }
-.tests { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--e-3); align-items: start; }
+.tests { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: var(--e-3); align-items: start; }
 .assistant { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--e-4); }
 .chaine { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .chaine li { display: flex; gap: var(--e-2); align-items: flex-start; }
@@ -128,7 +128,6 @@ details summary { cursor: pointer; color: var(--texte-doux); font-size: var(--t-
 .carte-scenario:hover { border-color: var(--action); }
 .section-titre svg { vertical-align: -2px; }
 
-@media (max-width: 1280px) { .tests { grid-template-columns: 1fr; } }
 
 /* Logo */
 .logo { display: inline-flex; align-items: center; gap: 8px; color: var(--logo); flex: none; }
