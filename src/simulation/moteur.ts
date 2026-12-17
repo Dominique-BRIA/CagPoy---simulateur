@@ -16,6 +16,8 @@ export interface Couche { nom: string; champs: [string, string][] }
 export interface EvenementReseau {
   id: number; t: number; de: string; vers: string; protocole: string; resume: string;
   statut: "ok" | "echec" | "info"; raison?: string; couches: Couche[];
+  /** Appareil ChirpStack concerné (pour écarter la trame d'essai des tests d'intégration). */
+  appareil?: string;
 }
 interface Tache { t: number; ordre: number; nom: string; action: () => void }
 
@@ -613,13 +615,14 @@ export class Simulateur {
 
   private nodeRed(_serveur: Equipement, msg: any) {
     const debug = (nom: string, texte: string) => { this.debugNodeRed.unshift({ t: this.temps, nom, texte }); if (this.debugNodeRed.length > 200) this.debugNodeRed.length = 200; };
+    const appareil: string | undefined = msg.payload?.deviceInfo?.deviceName;
     const r = this.bloc("controler", structuredClone(msg));
     if (!r) { debug("contrôler", "trame ignorée (autre port)"); return; }
     const [ok, anomalie] = r;
     if (anomalie) {
       this.base.insererAnomalie(anomalie.params, this.heure());
       debug("enregistrer l'anomalie", `${anomalie.params[1]} : ${anomalie.params[2]}`);
-      this.evenement({ de: "Node-RED", vers: "PostgreSQL", protocole: "SQL", resume: `Anomalie « ${anomalie.params[1]} »`, statut: "echec", raison: anomalie.params[2],
+      this.evenement({ de: "Node-RED", vers: "PostgreSQL", protocole: "SQL", resume: `Anomalie « ${anomalie.params[1]} »`, statut: "echec", raison: anomalie.params[2], appareil,
         couches: [{ nom: "Node-RED « contrôler »", champs: [["Sortie", "2 (rejet)"], ["Type", anomalie.params[1]], ["Détail", anomalie.params[2]]] },
           { nom: "SQL", champs: [["Requête", "INSERT INTO anomalies (dev_eui, type, detail) VALUES ($1, $2, $3)"]] }] });
       return;
@@ -627,7 +630,7 @@ export class Simulateur {
     const mis = this.bloc("mettre-en-forme", ok);
     const ins = this.base.insererMesure(mis.params);
     debug("mesure enregistrée", ins ? `ligne ${ins.id} : ${mis.params[1]} ${mis.params[7]?.toFixed?.(1) ?? "–"} °C` : "déjà enregistrée (doublon d'horodatage)");
-    this.evenement({ de: "Node-RED", vers: "PostgreSQL", protocole: "SQL", resume: "Mesure enregistrée", statut: "ok",
+    this.evenement({ de: "Node-RED", vers: "PostgreSQL", protocole: "SQL", resume: "Mesure enregistrée", statut: "ok", appareil,
       couches: [{ nom: "Node-RED « contrôler »", champs: [["Sortie", "1 (acceptée)"]] },
         { nom: "Node-RED « mettre en forme »", champs: [["Concentration ≥ 10 µm", mis.params[4] ? `${mis.params[4].slice(13).reduce((a: number, b: number) => a + b, 0)} /m³` : "–"], ["RSSI retenu", String(mis.params[14])]] },
         { nom: "SQL", champs: [["Requête", "INSERT INTO mesures (dev_eui, horodatage, comptages, concentrations, …) VALUES ($1 … $18)"], ["Ligne", String(ins?.id ?? "–")]] }] });
@@ -666,16 +669,15 @@ export class Simulateur {
     if (absente) { ecrire(`Commande absente : ${absente} (voir les prérequis en tête du script)`); ecrire("Prérequis : sudo apt install docker.io docker-compose-v2 nodejs npm python3-venv"); return this.notifier(); }
     if (!c.serviceDocker) { ecrire("Docker ne répond pas : sudo systemctl start docker"); return this.notifier(); }
     this.pile.set(id, "demarrage");
-    ecrire("Ports : MQTT 1883, Node-RED 1880, base 5440, Grafana 3000");
-    ecrire("== Demarrage des bases et de Mosquitto");
+    ecrire("== Démarrage des bases et de Mosquitto");
     this.planifier(this.temps + 20e3, "pile:" + id, () => {
-      ecrire("== Demarrage de ChirpStack et de Grafana");
+      ecrire("== Démarrage de ChirpStack et de Grafana");
       ecrire("== Node-RED");
     });
     this.planifier(this.temps + 45e3, "pile:" + id, () => {
       this.pile.set(id, "lancee");
       const ip = wifi(this.montage, s, this.dhcp).ip ?? "localhost";
-      ecrire("CagPoY est demarre.");
+      ecrire("CagPoY est démarré.");
       for (const k of ["chirpstack", "grafana", "nodered"] as const) ecrire(`  ${SERVICES[k].nom.padEnd(11)} http://${ip}:${SERVICES[k].port}`);
       this.notifier();
     });

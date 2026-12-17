@@ -99,14 +99,25 @@ details summary { cursor: pointer; color: var(--texte-doux); font-size: var(--t-
 .regle-texte .faible { display: inline-flex; align-items: center; gap: 4px; }
 .ic-ok { color: var(--succes); } .ic-erreur { color: var(--erreur); } .ic-attention { color: var(--attention); }
 .tests { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: var(--e-3); align-items: start; }
-.assistant { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--e-4); }
+.assistant { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--e-4); height: 100%; min-height: 0; }
+.assistant > .pile { overflow: auto; min-height: 0; }
+/* Conversation : le fil défile, la saisie reste en bas, comme une messagerie */
+.conversation { display: flex; flex-direction: column; gap: var(--e-2); min-height: 0; }
+.prochain-pas { flex: none; }
+.fil { flex: 1; min-height: 80px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--e-3); padding: var(--e-2) 2px; }
+.fil > .vide { margin: auto 0 0; }
+.echange { display: flex; flex-direction: column; gap: 6px; }
+.message { max-width: 85%; padding: 8px 12px; border-radius: var(--r-m); white-space: pre-wrap; line-height: 1.45; }
+.message.moi { align-self: flex-end; background: var(--action-pale); border-bottom-right-radius: 3px; }
+.message.lui { align-self: flex-start; background: var(--surface-2); border-bottom-left-radius: 3px; }
+.saisie-question { display: flex; gap: var(--e-2); flex: none; }
+.saisie-question input { flex: 1; min-width: 0; }
 .chaine { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .chaine li { display: flex; gap: var(--e-2); align-items: flex-start; }
 .chaine li > svg { margin-top: 2px; flex: none; }
 .chaine li div { display: flex; flex-direction: column; }
 .chaine li small { color: var(--texte-doux); font-size: var(--t-xs); }
 .chaine li.ok > svg { color: var(--succes); } .chaine li.echec > svg { color: var(--erreur); } .chaine li.inconnu > svg { color: var(--texte-faible); }
-.reponse { white-space: pre-wrap; }
 
 /* Navigateur du poste */
 .barre-url { display: flex; align-items: center; gap: var(--e-2); background: var(--surface-2); border-radius: var(--r-s); padding: 4px 6px 4px 10px; }
@@ -235,6 +246,8 @@ details summary { cursor: pointer; color: var(--texte-doux); font-size: var(--t-
   .vide-panneau { display: none !important; }
   .dock .onglet { padding: 0 var(--e-2); }
   .evenements, .assistant { grid-template-columns: 1fr; }
+  .assistant { height: auto; }
+  .fil { max-height: 50vh; }
   .inspecteur { border-left: 0; padding-left: 0; border-top: 1px solid var(--trait); padding-top: var(--e-3); }
   .bulle-meteo { position: fixed; top: 96px; left: 8px; right: 8px; width: auto; max-height: calc(100dvh - 110px); overflow-y: auto; }
   .bulle-consigne { left: 8px; right: 8px; width: auto; }

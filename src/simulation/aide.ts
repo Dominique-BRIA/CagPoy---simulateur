@@ -6,6 +6,8 @@ import { verifier, type Resultat } from "./regles";
 export interface Maillon { nom: string; etat: "ok" | "echec" | "inconnu"; detail: string; eq?: string; onglet?: string }
 
 /** Suit la chaîne du nœud jusqu'à la base, dans l'ordre, et s'arrête au premier maillon cassé. */
+const ESSAI = "essai-integration";
+
 export function chaine(s: Simulateur): Maillon[] {
   const h = s.montage.equipements.find(e => e.type === "heltec");
   const srv = s.montage.equipements.find(e => e.type === "serveur");
@@ -27,7 +29,7 @@ export function chaine(s: Simulateur): Maillon[] {
   const cs = dernier(e => e.protocole === "ChirpStack");
   M.push({ nom: "ChirpStack accepte et décode", etat: !cs ? "inconnu" : cs.statut === "ok" ? "ok" : "echec", eq: srv?.id, onglet: "chirpstack",
     detail: !cs ? "Rien reçu par ChirpStack." : cs.statut === "ok" ? cs.resume + "." : `Refus : ${cs.raison}.` });
-  const sql = dernier(e => e.protocole === "SQL");
+  const sql = dernier(e => e.protocole === "SQL" && e.appareil !== ESSAI);   // la trame d'essai des tests n'est pas le nœud
   M.push({ nom: "Node-RED enregistre la mesure", etat: !sql ? "inconnu" : sql.statut === "ok" ? "ok" : "echec", eq: srv?.id, onglet: "base",
     detail: !sql ? "Aucune trame n'a atteint Node-RED." : sql.statut === "ok" ? "Mesure enregistrée dans la base." : `Rejetée : ${sql.raison}.` });
   // On s'arrête au premier maillon cassé : la suite ne peut pas être jugée.
@@ -113,6 +115,6 @@ export async function demanderEnLigne(question: string, ctx: string): Promise<{ 
     clearTimeout(minuterie);
     const d = await r.json().catch(() => ({}));
     if (r.ok && typeof d.reponse === "string") return { reponse: d.reponse };
-    return { erreur: typeof d.erreur === "string" ? d.erreur : r.status === 404 ? "Assistant en ligne absent de cette version." : undefined };
+    return { erreur: typeof d.erreur === "string" ? d.erreur : r.status === 404 ? "pas de service en ligne sur cette copie" : undefined };
   } catch { return { erreur: "Pas de réponse du serveur." }; }
 }

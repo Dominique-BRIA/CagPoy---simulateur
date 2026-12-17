@@ -1,6 +1,6 @@
 // Dock du bas : événements, moniteur série, vérification, tests, assistant.
 import { Activity, BookOpen, Cable, CircleCheck, CircleHelp, CircleX, Circle, Eye, FlaskConical, ListChecks, Play, Send, SquareTerminal, TriangleAlert } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { chaine, chercher, contexte, demanderEnLigne, prochainPas } from "../simulation/aide";
 import { verifier, type Resultat } from "../simulation/regles";
 import { testsIntegration, testsLogiciels, testsMateriel, type ResultatTest } from "../simulation/tests";
@@ -166,20 +166,26 @@ function Tests() {
 }
 
 /* ------------------------------------------------------------- assistant */
+interface Echange { id: number; q: string; enLigne: string | null; raison?: string; fiches: ReturnType<typeof chercher>; attente: boolean }
+
 function Assistant() {
   const sim = useSim();
   const { choisir } = useApp();
   const maillons = chaine(sim);
   const pas = prochainPas(sim);
   const [question, setQuestion] = useState("");
-  const [reponse, setReponse] = useState<{ q: string; enLigne: string | null; raison?: string; fiches: ReturnType<typeof chercher>; attente: boolean } | null>(null);
-  const ctx = useMemo(() => contexte(sim), [sim, reponse?.q]);
+  const [fil, setFil] = useState<Echange[]>([]);
+  const bas = useRef<HTMLDivElement>(null);
+  // Le fil descend tout seul jusqu'au dernier message, comme une messagerie.
+  useEffect(() => { bas.current?.scrollIntoView({ block: "end" }); }, [fil]);
   const demander = async () => {
     const q = question.trim();
     if (!q) return;
-    setReponse({ q, enLigne: null, fiches: chercher(q), attente: true });
-    const r = await demanderEnLigne(q, ctx);
-    setReponse(x => x && x.q === q ? { ...x, enLigne: r.reponse ?? null, raison: r.erreur, attente: false } : x);
+    const id = Date.now();
+    setQuestion("");
+    setFil(f => [...f, { id, q, enLigne: null, fiches: chercher(q), attente: true }]);
+    const r = await demanderEnLigne(q, contexte(sim));
+    setFil(f => f.map(x => x.id === id ? { ...x, enLigne: r.reponse ?? null, raison: r.erreur, attente: false } : x));
   };
   return (
     <div className="assistant">
@@ -190,28 +196,35 @@ function Assistant() {
             {m.etat === "ok" ? <CircleCheck size={15} aria-label="Fonctionne" /> : m.etat === "echec" ? <CircleX size={15} aria-label="En panne" /> : <Circle size={15} aria-label="Pas encore vérifié" />}
             <div><span>{m.nom}</span><small>{m.detail}</small></div>
           </li>))}</ol>
-      </div>
-      <div className="pile">
-        <div className="bloc pile">
-          <strong>{pas.titre}</strong><span>{pas.texte}</span>
-          <div className="ligne">
-            {pas.eq && <button className="btn petit" onClick={() => choisir(pas.eq!, pas.onglet)}><Eye size={14} />Montrer</button>}
-            {pas.guide && <span className="faible"><BookOpen size={12} aria-hidden="true" /> Guide, section {pas.guide}</span>}
-          </div>
-        </div>
+      <div className="bloc pile prochain-pas">
+        <strong>{pas.titre}</strong><span>{pas.texte}</span>
         <div className="ligne">
-          <input type="text" style={{ flex: 1 }} value={question} onChange={e => setQuestion(e.target.value)} onKeyDown={e => e.key === "Enter" && demander()}
-            placeholder="Poser une question : « pourquoi mon nœud ne rejoint pas le réseau ? »" aria-label="Question à l'assistant" />
-          <button className="btn principal" onClick={demander}><Send size={15} />Demander</button>
+          {pas.eq && <button className="btn petit" onClick={() => choisir(pas.eq!, pas.onglet)}><Eye size={14} />Montrer</button>}
+          {pas.guide && <span className="faible"><BookOpen size={12} aria-hidden="true" /> Guide, section {pas.guide}</span>}
         </div>
-        {reponse && (
-          <div className="pile">
-            {reponse.attente && <span className="faible">L'assistant réfléchit…</span>}
-            {reponse.enLigne && <div className="bloc reponse">{reponse.enLigne}</div>}
-            {!reponse.attente && !reponse.enLigne && <span className="faible">Assistant en ligne indisponible{reponse.raison ? ` (${reponse.raison})` : ""} : voici l'aide intégrée.</span>}
-            {reponse.fiches.map(f => <div key={f.titre} className="bloc pile"><strong>{f.titre}</strong><span>{f.texte}</span>{f.guide && <span className="faible">Guide, section {f.guide}</span>}</div>)}
-            {!reponse.attente && !reponse.enLigne && !reponse.fiches.length && <span className="faible">Aucune fiche ne correspond. Suivre le prochain pas ci-dessus, ou lancer la vérification.</span>}
-          </div>)}
+      </div>
+      </div>
+      <div className="conversation">
+        <div className="fil" role="log" aria-live="polite" aria-label="Conversation avec l'assistant">
+          {fil.length === 0 && <p className="vide">Posez une question sur votre montage. L'assistant répond à partir du diagnostic du simulateur.</p>}
+          {fil.map(x => (
+            <div key={x.id} className="echange">
+              <div className="message moi">{x.q}</div>
+              {x.attente ? <div className="message lui faible">L'assistant réfléchit…</div>
+                : x.enLigne ? <div className="message lui">{x.enLigne}</div>
+                : <div className="message lui pile">
+                    <span className="faible">Assistant en ligne indisponible{x.raison ? ` (${x.raison})` : ""} : voici l'aide intégrée.</span>
+                    {x.fiches.length ? x.fiches.map(f => <div key={f.titre} className="pile"><strong>{f.titre}</strong><span>{f.texte}</span>{f.guide && <span className="faible">Guide, section {f.guide}</span>}</div>)
+                      : <span>Aucune fiche ne correspond. Suivre le prochain pas, à gauche, ou lancer la vérification.</span>}
+                  </div>}
+            </div>))}
+          <div ref={bas} />
+        </div>
+        <form className="saisie-question" onSubmit={e => { e.preventDefault(); demander(); }}>
+          <input type="text" value={question} onChange={e => setQuestion(e.target.value)}
+            placeholder="Votre question : « pourquoi mon nœud ne rejoint pas le réseau ? »" aria-label="Question à l'assistant" />
+          <button className="btn principal" type="submit" disabled={!question.trim()}><Send size={15} />Envoyer</button>
+        </form>
       </div>
     </div>
   );

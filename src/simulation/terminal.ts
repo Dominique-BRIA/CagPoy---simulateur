@@ -169,7 +169,7 @@ export function suite(s: Simulateur, machineId: string, at: Attente): { lignes: 
   if (at.type === "console") {
     const l = s.serveurConsole.get(machineId) ?? [];
     const nouvelles = l.slice(at.depuis);
-    const fini = nouvelles.some(x => x.startsWith("CagPoY est demarre")) || s.etatPile(machineId) !== "demarrage";
+    const fini = nouvelles.some(x => x.startsWith("CagPoY est démarré")) || s.etatPile(machineId) !== "demarrage";
     return { lignes: nouvelles, fini, attente: { ...at, depuis: l.length } };
   }
   const h = s.montage.equipements.find(e => e.type === "heltec");

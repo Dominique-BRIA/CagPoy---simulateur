@@ -232,3 +232,15 @@ describe("terminal", () => {
     expect(executer(s, srv.id, "sudo docker ps").lignes.length).toBeGreaterThan(5);
   });
 });
+
+import { chaine } from "./aide";
+describe("assistant", () => {
+  it("la trame d'essai des tests d'intégration ne casse pas la chaîne du nœud", () => {
+    const sc = SCENARIOS.find(x => x.id === "fonctionnel")!;
+    const s = new Simulateur(sc.creer()); sc.apres?.(s);
+    s.avancer(20 * 60e3);
+    testsIntegration(s);
+    const maillon = chaine(s).find(m => m.nom.startsWith("Node-RED"))!;
+    expect(maillon.etat).toBe("ok");
+  });
+});
