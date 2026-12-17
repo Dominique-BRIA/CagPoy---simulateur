@@ -2,7 +2,7 @@
 //
 // La clé reste ici, côté serveur (réglages Vercel → Environment Variables) :
 //   GEMINI_API_KEY   clé d'API (Google AI Studio)
-//   GEMINI_MODELE    facultatif, nom du modèle (sinon : gemini-2.5-flash, gemini-flash-latest, gemini-2.5-flash-lite)
+//   GEMINI_MODELE    facultatif, nom du modèle (sinon : les modèles « flash » que le service propose à la clé)
 //
 // L'assistant n'est jamais juge : le diagnostic vient du moteur du simulateur,
 // envoyé dans `contexte`. Il ne fait que l'expliquer simplement.
@@ -36,38 +36,69 @@ export async function POST(requete: Request): Promise<Response> {
   const contexte = String(corps.contexte ?? "").slice(0, 6000);
   if (!question) return Response.json({ erreur: "Question vide." }, { status: 400 });
 
-  // Le modèle demandé, puis des modèles de secours si un nom a été retiré par le fournisseur.
-  const modeles = [...new Set([process.env.GEMINI_MODELE?.trim(), "gemini-2.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite"].filter(Boolean) as string[])];
-  let statut = 0, motif = "";
+  // Le modèle demandé, puis les modèles « flash » que le service propose vraiment à cette clé.
+  const modeles = [...new Set([process.env.GEMINI_MODELE?.trim(), ...(await modelesDisponibles(cle)), "gemini-2.5-flash"]
+    .filter(Boolean) as string[])].slice(0, 4);
+  const corpsGemini = JSON.stringify({
+    systemInstruction: { parts: [{ text: CONSIGNE }] },
+    contents: [{ role: "user", parts: [{ text: `DIAGNOSTIC DU SIMULATEUR\n${contexte}\n\nQUESTION DE L'ÉTUDIANT\n${question}` }] }],
+    generationConfig: { temperature: 0.2, maxOutputTokens: 2048 },
+  });
+  const essais: string[] = [];
+  const statuts = new Set<number>();
+  let motifs = "";
+  const debut = Date.now();
   for (const modele of modeles) {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modele)}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": cle },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: CONSIGNE }] },
-        contents: [{ role: "user", parts: [{ text: `DIAGNOSTIC DU SIMULATEUR\n${contexte}\n\nQUESTION DE L'ÉTUDIANT\n${question}` }] }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 2048 },
-      }),
-    });
-    if (r.ok) {
-      const d = await r.json();
-      const reponse = d?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("").trim();
-      if (reponse) return Response.json({ reponse });
-      statut = 502; motif = "réponse vide (" + (d?.candidates?.[0]?.finishReason ?? "?") + ")";
-      console.error("assistant", modele, motif);
-      continue;
+    for (let tentative = 0; tentative < 2; tentative++) {
+      if (Date.now() - debut > 40e3) break;                    // rester sous la durée permise à la fonction
+      let r: Response;
+      try {
+        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modele)}:generateContent`, {
+          method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": cle }, body: corpsGemini,
+          signal: AbortSignal.timeout(12e3) });
+      } catch { essais.push(`${modele}:délai`); statuts.add(504); break; }
+      if (r.ok) {
+        const d = await r.json();
+        const reponse = d?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("").trim();
+        if (reponse) return Response.json({ reponse });
+        essais.push(`${modele}:vide`); statuts.add(502); break;
+      }
+      const texte = await r.text();
+      statuts.add(r.status);
+      essais.push(`${modele}:${r.status}`);
+      motifs += " " + (texte.match(/"status":\s*"([A-Z_]+)"/)?.[1] ?? "") + " " + (texte.match(/"reason":\s*"([A-Z_]+)"/)?.[1] ?? "");
+      console.error("assistant", modele, r.status, texte.slice(0, 400));   // visible dans les journaux Vercel
+      if (r.status === 503 && tentative === 0) { await new Promise(f => setTimeout(f, 1500)); continue; }   // surcharge souvent passagère
+      break;
     }
-    statut = r.status;
-    const texte = await r.text();
-    motif = (texte.match(/"status":\s*"([A-Z_]+)"/)?.[1] ?? "") + " " + (texte.match(/"reason":\s*"([A-Z_]+)"/)?.[1] ?? "");
-    console.error("assistant", modele, r.status, texte.slice(0, 600));   // visible dans les journaux Vercel
-    if (![404, 500, 503].includes(r.status)) break;                       // modèle introuvable ou surchargé : essayer le suivant
+    if (![404, 500, 502, 503, 504].includes([...statuts].at(-1) ?? 0)) break;   // clé refusée, quota… : inutile d'essayer un autre modèle
   }
-  const message = statut === 429 ? "Quota de l'assistant atteint, réessayer plus tard."
-    : /API_KEY_INVALID/.test(motif) || statut === 400 && /INVALID_ARGUMENT/.test(motif) ? "Clé de l'assistant refusée : vérifier GEMINI_API_KEY dans Vercel."
-    : statut === 403 ? "Clé de l'assistant sans accès à l'API (PERMISSION_DENIED)."
-    : statut === 404 ? "Aucun des modèles de l'assistant n'est disponible : régler GEMINI_MODELE dans Vercel."
-    : statut === 503 || statut === 500 ? "Le service de l'assistant est surchargé : réessayer dans quelques minutes."
+  // La cause la plus parlante, pas seulement la dernière.
+  const message = statuts.has(429) ? "Quota de l'assistant atteint, réessayer plus tard."
+    : /API_KEY_INVALID/.test(motifs) || statuts.has(400) ? "Clé de l'assistant refusée : vérifier GEMINI_API_KEY dans Vercel."
+    : statuts.has(403) ? "Clé de l'assistant sans accès à l'API (PERMISSION_DENIED)."
+    : statuts.has(503) || statuts.has(500) || statuts.has(504) ? "Le service de l'assistant est surchargé : réessayer dans quelques minutes."
+    : statuts.has(404) ? "Aucun modèle de l'assistant n'est disponible : régler GEMINI_MODELE dans Vercel."
     : "Assistant indisponible.";
-  return Response.json({ erreur: message, code: statut, motif: motif.trim() }, { status: 502 });
+  return Response.json({ erreur: message, essais }, { status: 502 });
+}
+
+/** Les modèles « flash » ouverts à cette clé, du plus récent au plus ancien (gardés en mémoire une heure). */
+let catalogue: { t: number; noms: string[] } | null = null;
+async function modelesDisponibles(cle: string): Promise<string[]> {
+  if (catalogue && Date.now() - catalogue.t < 3600e3) return catalogue.noms;
+  try {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
+      { headers: { "x-goog-api-key": cle }, signal: AbortSignal.timeout(6e3) });
+    if (!r.ok) return [];
+    const d = await r.json() as { models?: { name: string; supportedGenerationMethods?: string[] }[] };
+    const version = (n: string) => Number(n.match(/gemini-(\d+(?:\.\d+)?)/)?.[1] ?? 0);
+    const noms = (d.models ?? [])
+      .filter(m => m.supportedGenerationMethods?.includes("generateContent"))
+      .map(m => m.name.replace(/^models\//, ""))
+      .filter(n => /^gemini-[\d.]+-flash/.test(n) && !/image|tts|audio|live|thinking|exp|-\d{3}$/.test(n))
+      .sort((a, b) => Number(/preview|lite/.test(a)) - Number(/preview|lite/.test(b)) || version(b) - version(a));
+    catalogue = { t: Date.now(), noms };
+    return noms;
+  } catch { return []; }
 }
