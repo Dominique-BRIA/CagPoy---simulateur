@@ -161,5 +161,85 @@
    "max": 12.4,
    "categorie": "4. ≥ 10 µm"
   }
- ]
+ ],
+ "grafana": {
+  "titre": "CagPoY · mesures et pollen",
+  "rafraichissement": "1m",
+  "periode": {
+   "from": "now-3d",
+   "to": "now"
+  },
+  "variables": [
+   {
+    "nom": "noeud",
+    "requete": "SELECT nom FROM noeuds ORDER BY nom"
+   },
+   {
+    "nom": "taxon",
+    "requete": "SELECT DISTINCT taxon FROM modeles WHERE actif ORDER BY 1"
+   }
+  ],
+  "panneaux": [
+   {
+    "titre": "État des nœuds",
+    "type": "table",
+    "format": "table",
+    "sql": "SELECT nom AS \"Nœud\", lieu AS \"Lieu\", etat AS \"État\", derniere_mesure AS \"Dernière mesure\",\n       minutes_depuis AS \"Il y a (min)\", batterie_v AS \"Batterie (V)\", rssi AS \"RSSI (dBm)\",\n       snr AS \"SNR (dB)\", mesures_24h AS \"Mesures sur 24 h (96 attendues)\"\nFROM v_etat_noeuds WHERE nom IN (${noeud:sqlstring}) ORDER BY nom"
+   },
+   {
+    "titre": "Particules par catégorie de taille (par m³)",
+    "type": "timeseries",
+    "format": "time_series",
+    "sql": "SELECT horodatage AS time, categorie AS metric, avg(particules_m3) AS value\nFROM v_categories WHERE $__timeFilter(horodatage) AND nom IN (${noeud:sqlstring})\nGROUP BY 1, 2 ORDER BY 1"
+   },
+   {
+    "titre": "Pollen estimé : ${taxon} (grains par m³)",
+    "type": "timeseries",
+    "format": "time_series",
+    "sql": "SELECT horodatage AS time, nom AS metric, concentration AS value\nFROM v_predictions WHERE $__timeFilter(horodatage) AND taxon = '${taxon}' AND nom IN (${noeud:sqlstring})\nORDER BY 1"
+   },
+   {
+    "titre": "Température (°C) et humidité (%)",
+    "type": "timeseries",
+    "format": "time_series",
+    "sql": "SELECT m.horodatage AS time, n.nom || ' · température' AS metric, m.temperature AS value\nFROM mesures m JOIN noeuds n USING (dev_eui) WHERE $__timeFilter(m.horodatage) AND n.nom IN (${noeud:sqlstring})\nUNION ALL\nSELECT m.horodatage, n.nom || ' · humidité', m.humidite\nFROM mesures m JOIN noeuds n USING (dev_eui) WHERE $__timeFilter(m.horodatage) AND n.nom IN (${noeud:sqlstring})\nORDER BY 1"
+   },
+   {
+    "titre": "Vent (m/s) et pluie (0 à 100)",
+    "type": "timeseries",
+    "format": "time_series",
+    "sql": "SELECT m.horodatage AS time, n.nom || ' · vent' AS metric, m.vent_ms AS value\nFROM mesures m JOIN noeuds n USING (dev_eui) WHERE $__timeFilter(m.horodatage) AND n.nom IN (${noeud:sqlstring})\nUNION ALL\nSELECT m.horodatage, n.nom || ' · pluie', m.pluie\nFROM mesures m JOIN noeuds n USING (dev_eui) WHERE $__timeFilter(m.horodatage) AND n.nom IN (${noeud:sqlstring})\nORDER BY 1"
+   },
+   {
+    "titre": "Carte : ${taxon}, moyenne sur la période",
+    "type": "geomap",
+    "format": "table",
+    "sql": "SELECT n.nom, n.latitude, n.longitude, round(avg(p.concentration)::numeric, 1) AS pollen\nFROM noeuds n LEFT JOIN v_predictions p ON p.dev_eui = n.dev_eui\n     AND $__timeFilter(p.horodatage) AND p.taxon = '${taxon}'\nWHERE n.latitude IS NOT NULL GROUP BY 1, 2, 3"
+   },
+   {
+    "titre": "Mesures labellisées (dernières)",
+    "type": "table",
+    "format": "table",
+    "sql": "SELECT horodatage AS \"Heure\", nom AS \"Nœud\", taxon AS \"Taxon\",\n       round(concentration::numeric, 1) AS \"Grains/m³\",\n       round((100 * probabilite_pic)::numeric) AS \"Risque de pic (%)\", version_modele AS \"Modèle\"\nFROM v_predictions WHERE $__timeFilter(horodatage) AND nom IN (${noeud:sqlstring})\nORDER BY horodatage DESC, taxon LIMIT 200"
+   },
+   {
+    "titre": "Batterie (V) et réception radio (RSSI, dBm)",
+    "type": "timeseries",
+    "format": "time_series",
+    "sql": "SELECT m.horodatage AS time, n.nom || ' · batterie' AS metric, m.batterie_v AS value\nFROM mesures m JOIN noeuds n USING (dev_eui) WHERE $__timeFilter(m.horodatage) AND n.nom IN (${noeud:sqlstring})\nORDER BY 1"
+   },
+   {
+    "titre": "Modèles en service",
+    "type": "table",
+    "format": "table",
+    "sql": "SELECT taxon AS \"Taxon\", version AS \"Version\", entraine_le AS \"Entraîné le\",\n       n_exemples AS \"Exemples\", round(r2::numeric, 2) AS \"R² (validation)\",\n       round(mae::numeric, 1) AS \"Erreur moyenne (grains/m³)\",\n       (SELECT string_agg(k || ' ' || round((v::numeric) * 100) || ' %', ', ')\n          FROM (SELECT * FROM jsonb_each_text(importances)\n                ORDER BY value::numeric DESC LIMIT 3) t(k, v)) AS \"Variables les plus utiles\"\nFROM modeles WHERE actif ORDER BY taxon"
+   },
+   {
+    "titre": "Anomalies",
+    "type": "table",
+    "format": "table",
+    "sql": "SELECT a.horodatage AS \"Quand\", coalesce(n.nom, a.dev_eui) AS \"Nœud\",\n       a.type AS \"Type\", a.detail AS \"Détail\"\nFROM anomalies a LEFT JOIN noeuds n USING (dev_eui)\nWHERE $__timeFilter(a.horodatage) ORDER BY a.horodatage DESC LIMIT 100"
+   }
+  ]
+ }
 }

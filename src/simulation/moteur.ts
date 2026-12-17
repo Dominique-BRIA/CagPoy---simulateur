@@ -6,7 +6,7 @@ import { PROJET } from "../projet/projet";
 import { Base } from "./base";
 import { ADC1, brochesDe, tensionMt3608 } from "./catalogue";
 import { analyser, type AnalyseElectrique } from "./electrique";
-import { air, comptesOpc, gauss, hasard } from "./environnement";
+import { air, comptesOpc, gauss, hasard, type Air } from "./environnement";
 import { gainAntenne, recevoir, sfAdr, tempsAntenne, type FacteurEtalement } from "./radio";
 import { Dhcp, SERVICES, wifi, type EtatWifi } from "./reseau";
 import { DRAP, encoderTrame, enBase64, enHex, type Mesure } from "./trame";
@@ -177,6 +177,22 @@ export class Simulateur {
     return t === undefined ? "Rien (broche non reliée ou circuit non alimenté)" : `${t.toFixed(2).replace(".", ",")} V par rapport à la masse`;
   }
 
+  /* ---------------------------------------------------- environnement */
+  /**
+   * L'air autour des capteurs. En mode manuel, les réglages de l'utilisateur
+   * font foi (avec un léger bruit de mesure) ; la pluie lave toujours l'air.
+   */
+  air(t = this.temps): Air {
+    const base = air(t);
+    const e = this.montage.environnement;
+    if (!e || e.mode !== "manuel") return base;
+    const r = hasard(Math.floor(t / 60000) * 17);
+    const lave = e.pluie ? 0.25 : 1;
+    return { temperature: e.temperature + gauss(r, 0.2), humidite: Math.max(0, Math.min(100, e.humidite + gauss(r, 0.8))),
+             pression: base.pression, vent: Math.max(0, e.vent + gauss(r, 0.2)), pluie: e.pluie,
+             pollen: e.pollen * lave, poussiere: e.poussiere * lave };
+  }
+
   /* ----------------------------------------------------------- nœud */
   etatNoeud(id: string): EtatNoeud {
     if (!this.noeuds.has(id)) this.noeuds.set(id, { nbReveils: 0, periodeMin: 15, session: null, devNonce: 0, prochain: null, alimente: false });
@@ -210,7 +226,7 @@ export class Simulateur {
   }
 
   /** Lit le BME280 comme lireBme() : faux si le capteur ne répond pas. */
-  private lireBme(h: Equipement, m: Mesure, a = air(this.temps)): boolean {
+  private lireBme(h: Equipement, m: Mesure, a = this.air()): boolean {
     const { bme, relie } = this.connexionsCapteurs(h);
     const c = h.config.flash.config;
     if (!bme || bme.endommage) return false;
@@ -240,7 +256,7 @@ export class Simulateur {
     if (!pluie || pluie.endommage) return Math.round(this.rng() * 4095);   // entrée en l'air
     const vcc = this.elec.tension(pluie.id, "VCC");
     if (vcc === undefined || !this.elec.masseCommune(pluie, "GND", h.id)) return Math.round(this.rng() * 4095);
-    const mouille = air(this.temps).pluie;
+    const mouille = this.air().pluie;
     const brut = (mouille ? pluie.cache.brutMouille : pluie.cache.brutSec) * (vcc / 3.3) + gauss(this.rng, 12);
     return Math.max(0, Math.min(4095, Math.round(brut)));
   }
@@ -266,7 +282,7 @@ export class Simulateur {
       if (vcc >= 4.5 && spi && this.elec.masseCommune(opc, "GND", h.id)) {
         m.duree_s = fenetreS;
         m.debit_ml_s = 5.3 + this.rng() * 0.4;
-        m.classes = comptesOpc(air(this.temps), m.debit_ml_s, fenetreS, this.rng);
+        m.classes = comptesOpc(this.air(), m.debit_ml_s, fenetreS, this.rng);
         r = vcc < 4.7 && this.rng() < 0.6 ? "crc" : "ok";
       }
     }
@@ -295,7 +311,7 @@ export class Simulateur {
     let impulsions = 0;
     if (anemo && !anemo.endommage) {
       const autre = this.elec.relie([anemo.id, "FIL1"], [h.id, "GPIO" + c.ANEMO_PIN]) ? "FIL2" : "FIL1";
-      if (this.elec.masseCommune(anemo, autre, h.id)) impulsions = Math.round((air(this.temps).vent / anemo.cache.msParHz) * secondes);
+      if (this.elec.masseCommune(anemo, autre, h.id)) impulsions = Math.round((this.air().vent / anemo.cache.msParHz) * secondes);
     }
     m.vent_ms = secondes > 0 ? (impulsions / secondes) * Number(c.ANEMO_MS_PAR_HZ) : 0;
     if (!this.lireBme(h, m)) m.drapeaux |= DRAP.BME_MUET;
@@ -748,7 +764,7 @@ export class Simulateur {
         let n = 0;
         if (anemo && !anemo.endommage) {
           const autre = this.elec.relie([anemo.id, "FIL1"], [id, "GPIO" + c.ANEMO_PIN]) ? "FIL2" : "FIL1";
-          if (this.elec.masseCommune(anemo, autre, id)) n = Math.round((Math.max(air(this.temps).vent, 1.5) / anemo.cache.msParHz) * 10);
+          if (this.elec.masseCommune(anemo, autre, id)) n = Math.round((Math.max(this.air().vent, 1.5) / anemo.cache.msParHz) * 10);
         }
         e(`Anémomètre : ${n} impulsions, soit ${((n / 10) * Number(c.ANEMO_MS_PAR_HZ)).toFixed(2)} m/s`);
         break;

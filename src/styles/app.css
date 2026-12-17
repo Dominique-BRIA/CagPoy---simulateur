@@ -1,8 +1,9 @@
 /* Mise en page de l'application et du plan. Couleurs : uniquement les jetons. */
 .app {
   display: grid; height: 100vh; overflow: hidden;
-  grid-template-columns: 200px minmax(0, 1fr) 400px;
-  grid-template-rows: auto minmax(0, 1fr) 300px;
+  grid-template-columns: var(--l-palette, 200px) minmax(0, 1fr) var(--l-panneau, 400px);
+  grid-template-rows: auto minmax(0, 1fr) var(--h-dock, 300px);
+  position: relative;
   grid-template-areas: "barre barre barre" "palette plan panneau" "palette dock panneau";
 }
 
@@ -127,7 +128,7 @@ details summary { cursor: pointer; color: var(--texte-doux); font-size: var(--t-
 .carte-scenario:hover { border-color: var(--action); }
 .section-titre svg { vertical-align: -2px; }
 
-@media (max-width: 1280px) { .app { grid-template-columns: 180px minmax(0, 1fr) 340px; } .tests { grid-template-columns: 1fr; } }
+@media (max-width: 1280px) { .tests { grid-template-columns: 1fr; } }
 
 /* Logo */
 .logo { display: inline-flex; align-items: center; gap: 8px; color: var(--logo); flex: none; }
@@ -135,3 +136,111 @@ details summary { cursor: pointer; color: var(--texte-doux); font-size: var(--t-
 .logo-mot > span:first-child { color: var(--texte); }
 .logo-poy { color: var(--logo); }
 .marque-sous { font-size: var(--t-xs); color: var(--texte-faible); white-space: nowrap; }
+
+/* Plan agrandi : seuls la barre et le plan restent */
+.app.plein { grid-template-columns: 0 minmax(0, 1fr) 0; grid-template-rows: auto minmax(0, 1fr) 0; }
+.app.plein .palette, .app.plein .panneau, .app.plein .dock { display: none; }
+
+/* Poignées de redimensionnement */
+.poignee { position: absolute; z-index: 15; background: transparent; transition: background var(--duree); }
+.poignee.colonne { top: 49px; bottom: 0; width: 6px; cursor: col-resize; }
+.poignee.ligne { height: 6px; cursor: row-resize; }
+.poignee:hover, .poignee:focus-visible { background: var(--action-pale); outline: none; }
+
+/* Outils du plan */
+.zone-plan { position: relative; }
+.outils-plan { position: absolute; top: var(--e-3); right: var(--e-3); display: flex; gap: 4px; z-index: 5;
+  background: var(--surface); border: 1px solid var(--trait); border-radius: var(--r-m); padding: 4px; box-shadow: var(--ombre); }
+.outils-plan .btn { height: 30px; width: 30px; border-color: transparent; }
+.plan { cursor: grab; }
+.plan.deplacement { cursor: grabbing; }
+
+/* Terminal */
+.terminal-zone { display: flex; flex-direction: column; gap: var(--e-2); height: 100%; }
+.terminal { flex: 1; min-height: 120px; overflow: auto; background: var(--terminal-fond); color: var(--terminal-texte); border-radius: var(--r-s);
+  font-family: var(--police-mono); font-size: var(--t-s); padding: var(--e-2) var(--e-3); white-space: pre-wrap; cursor: text; }
+.terminal-saisie { display: flex; gap: 6px; }
+.terminal-saisie input { flex: 1; border: 0; background: transparent; color: inherit; font: inherit; height: auto; padding: 0; outline: none; }
+
+/* Météo */
+.meteo { position: relative; }
+.bulle-meteo { position: absolute; top: calc(100% + 6px); right: 0; width: 360px; background: var(--surface); border: 1px solid var(--trait-fort);
+  border-radius: var(--r-m); box-shadow: var(--ombre); padding: var(--e-3) var(--e-4); z-index: 30; display: flex; flex-direction: column; gap: var(--e-2); }
+.bulle-meteo input[type=range] { width: 100%; accent-color: var(--action); }
+.situations { display: flex; flex-wrap: wrap; gap: 4px; }
+.meteo-actuel { display: flex; flex-direction: column; gap: 2px; font-size: var(--t-s); }
+
+/* Vue Grafana */
+.grafana-barre { flex-wrap: wrap; gap: var(--e-3); }
+.grafana-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--e-3); }
+.grafana-panneau { border: 1px solid var(--trait); border-radius: var(--r-s); padding: var(--e-2) var(--e-3); display: flex; flex-direction: column; gap: var(--e-2); }
+.courbe polyline[class^=serie-] { fill: none; stroke-width: 1.6; }
+.courbe .serie-0 { stroke: var(--serie-0); } .courbe .serie-1 { stroke: var(--serie-1); } .courbe .serie-2 { stroke: var(--serie-2); }
+.courbe .serie-3 { stroke: var(--serie-3); } .courbe .serie-4 { stroke: var(--serie-4); } .courbe .serie-5 { stroke: var(--serie-5); }
+.legende { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--t-xs); color: var(--texte-doux); }
+.legende span::before { content: ""; display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+.legende-0::before { background: var(--serie-0); } .legende-1::before { background: var(--serie-1); } .legende-2::before { background: var(--serie-2); }
+.legende-3::before { background: var(--serie-3); } .legende-4::before { background: var(--serie-4); } .legende-5::before { background: var(--serie-5); }
+
+/* Palette : en-tête et version repliée (icônes seules) */
+.palette-tete { display: flex; align-items: center; justify-content: space-between; gap: var(--e-2); padding: 2px var(--e-2) var(--e-1); }
+.palette.compacte { padding: var(--e-2) 6px; overflow-x: hidden; }
+.palette.compacte .palette-tete { justify-content: center; padding: 2px 0 var(--e-1); }
+.palette.compacte .palette-item { justify-content: center; padding: 8px 0; cursor: pointer; }
+.palette.compacte hr { border: 0; border-top: 1px solid var(--trait); margin: 6px 4px; }
+.bouton-menu { display: none !important; }
+.voile-tiroir { display: none; }
+
+/* Pluie sur le plan (case « Il pleut » ou averse de la journée automatique) */
+.averse { position: absolute; inset: 0 -15%; overflow: hidden; pointer-events: none; z-index: 2; transform: skewX(calc(var(--pente, 0deg) * -1)); }
+.gouttes { position: absolute; left: 0; right: 0; bottom: 0; background: var(--pluie); will-change: transform; }
+.gouttes.loin { top: -120px; opacity: .7; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='120'%3E%3Cg stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M6 8v12'/%3E%3Cpath d='M31 52v10'/%3E%3Cpath d='M52 14v13'/%3E%3Cpath d='M71 83v11'/%3E%3Cpath d='M19 95v12'/%3E%3Cpath d='M84 36v9'/%3E%3Cpath d='M44 104v10'/%3E%3C/g%3E%3C/svg%3E") repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='120'%3E%3Cg stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M6 8v12'/%3E%3Cpath d='M31 52v10'/%3E%3Cpath d='M52 14v13'/%3E%3Cpath d='M71 83v11'/%3E%3Cpath d='M19 95v12'/%3E%3Cpath d='M84 36v9'/%3E%3Cpath d='M44 104v10'/%3E%3C/g%3E%3C/svg%3E") repeat; animation: tomber-loin .9s linear infinite; }
+.gouttes.pres { top: -200px; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='200'%3E%3Cg stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M12 14v22'/%3E%3Cpath d='M58 96v20'/%3E%3Cpath d='M104 30v24'/%3E%3Cpath d='M132 140v20'/%3E%3Cpath d='M36 160v22'/%3E%3Cpath d='M84 180v18'/%3E%3Cpath d='M140 64v16'/%3E%3C/g%3E%3C/svg%3E") repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='200'%3E%3Cg stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M12 14v22'/%3E%3Cpath d='M58 96v20'/%3E%3Cpath d='M104 30v24'/%3E%3Cpath d='M132 140v20'/%3E%3Cpath d='M36 160v22'/%3E%3Cpath d='M84 180v18'/%3E%3Cpath d='M140 64v16'/%3E%3C/g%3E%3C/svg%3E") repeat; animation: tomber-pres .55s linear infinite; }
+@keyframes tomber-loin { to { transform: translateY(120px); } }
+@keyframes tomber-pres { to { transform: translateY(200px); } }
+@media (prefers-reduced-motion: reduce) { .gouttes { animation: none; } }
+.meteo-plan { position: absolute; top: var(--e-3); left: var(--e-3); z-index: 5; display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px; border-radius: var(--r-m); background: var(--surface); border: 1px solid var(--trait); box-shadow: var(--ombre);
+  font-size: var(--t-s); color: var(--texte); pointer-events: none; }
+.app.sans-panneau .panneau { display: none; }
+
+/* Tablette */
+@media (max-width: 1100px) {
+  .groupe.simulation { padding-left: var(--e-2); }
+  .horloge { min-width: 0; }
+  .barre .marque-sous, .marque > .faible { display: none; }
+  /* Barre sur deux lignes : marque et fichiers en haut, commandes de la simulation dessous */
+  .barre { flex-wrap: wrap; gap: 6px var(--e-3); }
+  .marque { flex: 1 1 auto; }
+  .groupe.simulation { order: 10; flex: 1 0 100%; border-left: 0; padding-left: 0; padding-top: 6px; border-top: 1px solid var(--trait); }
+  .horloge { margin-left: auto; white-space: nowrap; }
+  .poignee.colonne { top: 92px; }
+}
+
+/* Téléphone : le plan occupe l'écran, la palette et le panneau passent par-dessus */
+@media (max-width: 760px) {
+  .app, .app.palette-repliee { grid-template-columns: 0 minmax(0, 1fr) 0; grid-template-rows: auto minmax(0, 1fr) min(44vh, 380px);
+    grid-template-areas: "barre barre barre" "palette plan panneau" "dock dock dock"; height: 100dvh; }
+  .barre { gap: 6px; padding: 6px 8px; }
+  .barre .etiquette, .logo-mot, .horloge-jour { display: none; }
+  .barre .btn { flex: none; }
+  .groupe.simulation select { min-width: 0; max-width: 120px; }
+  .evenements .tableau th:nth-child(3), .evenements .tableau td:nth-child(3),
+  .evenements .tableau th:nth-child(4), .evenements .tableau td:nth-child(4) { display: none; }
+  .bouton-menu { display: inline-flex !important; }
+  .palette { display: none; }
+  .app.tiroir .palette { display: block; position: fixed; top: 0; left: 0; bottom: 0; width: min(280px, 86vw); z-index: 45; box-shadow: var(--ombre); padding-top: var(--e-3); }
+  .app.tiroir .voile-tiroir { display: block; position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 44; }
+  .panneau { display: none; }
+  .app.avec-selection .panneau { display: flex; position: fixed; inset: 0; z-index: 40; border: 0; }
+  .vide-panneau { display: none !important; }
+  .dock .onglet { padding: 0 var(--e-2); }
+  .evenements, .assistant { grid-template-columns: 1fr; }
+  .inspecteur { border-left: 0; padding-left: 0; border-top: 1px solid var(--trait); padding-top: var(--e-3); }
+  .bulle-meteo { position: fixed; top: 96px; left: 8px; right: 8px; width: auto; max-height: calc(100dvh - 110px); overflow-y: auto; }
+  .bulle-consigne { left: 8px; right: 8px; width: auto; }
+  .grille-2 { grid-template-columns: 1fr; }
+  .outils-plan { top: 6px; right: 6px; }
+  .fenetre { width: 100vw; max-height: 100dvh; border-radius: 0; }
+  .cartes { grid-template-columns: 1fr; }
+}

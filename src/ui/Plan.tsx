@@ -1,5 +1,5 @@
 // Plan de travail : équipements, câbles, liaisons radio et Wi-Fi, paquets en mouvement.
-import { CircleCheck, CircleX, Circle } from "lucide-react";
+import { Circle, CircleCheck, CircleX, CloudRain, Maximize2, Minimize2, Scan, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as PE } from "react";
 import { creerEquipement, TYPES } from "../simulation/catalogue";
 import type { EvenementReseau } from "../simulation/moteur";
@@ -14,7 +14,7 @@ interface Anim { id: number; x1: number; y1: number; x2: number; y2: number; deb
 
 export function Plan() {
   const sim = useSim();
-  const { selection, choisir } = useApp();
+  const { selection, choisir, plein, setPlein } = useApp();
   const svg = useRef<SVGSVGElement>(null);
   const [glisse, setGlisse] = useState<{ id: string; dx: number; dy: number } | null>(null);
   const [anims, setAnims] = useState<Anim[]>([]);
@@ -29,6 +29,27 @@ export function Plan() {
     return [x0, y0, Math.max(Math.max(...xs) - x0 + 110, 700), Math.max(Math.max(...ys) - y0 + 80, 420)];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [m, m.equipements.length, recadrage]);
+
+  // Zoom et déplacement de la vue (molette, glisser le fond, boutons).
+  const [vue, setVue] = useState({ z: 1, px: 0, py: 0 });
+  const largeur = cadre[2] / vue.z, hauteur = cadre[3] / vue.z;
+  const boite = [cadre[0] + cadre[2] / 2 - largeur / 2 + vue.px, cadre[1] + cadre[3] / 2 - hauteur / 2 + vue.py, largeur, hauteur];
+  const zoomer = (facteur: number, cx?: number, cy?: number) => setVue(v => {
+    const z = Math.max(0.4, Math.min(5, v.z * facteur));
+    const w0 = cadre[2] / v.z, h0 = cadre[3] / v.z, w1 = cadre[2] / z, h1 = cadre[3] / z;
+    const ox = cadre[0] + cadre[2] / 2 - w0 / 2 + v.px, oy = cadre[1] + cadre[3] / 2 - h0 / 2 + v.py;
+    const fx = cx ?? ox + w0 / 2, fy = cy ?? oy + h0 / 2;
+    const nx = fx - (fx - ox) * (w1 / w0), ny = fy - (fy - oy) * (h1 / h0);
+    return { z, px: nx - (cadre[0] + cadre[2] / 2 - w1 / 2), py: ny - (cadre[1] + cadre[3] / 2 - h1 / 2) };
+  });
+  useEffect(() => {
+    const s = svg.current;
+    if (!s) return;
+    const roue = (e: WheelEvent) => { e.preventDefault(); const p = point(e.clientX, e.clientY); zoomer(e.deltaY < 0 ? 1.15 : 1 / 1.15, p.x, p.y); };
+    s.addEventListener("wheel", roue, { passive: false });
+    return () => s.removeEventListener("wheel", roue);
+  });
+  const [pan, setPan] = useState<{ x: number; y: number; px: number; py: number; bouge: boolean } | null>(null);
 
   const point = (cx: number, cy: number) => {
     const s = svg.current!, p = s.createSVGPoint();
@@ -67,12 +88,23 @@ export function Plan() {
     choisir(eq.id);
   };
   const deplacer = (e: PE) => {
+    if (pan) {
+      const r = svg.current!.getBoundingClientRect();
+      const k = Math.max(boite[2] / r.width, boite[3] / r.height);
+      const dx = e.clientX - pan.x, dy = e.clientY - pan.y;
+      if (Math.abs(dx) + Math.abs(dy) > 3) { setPan({ ...pan, bouge: true }); setVue(v => ({ ...v, px: pan.px - dx * k, py: pan.py - dy * k })); }
+      return;
+    }
     if (!glisse) return;
     const p = point(e.clientX, e.clientY);
     const eq = sim.eq(glisse.id);
     if (eq) { eq.x = Math.round(p.x - glisse.dx); eq.y = Math.round(p.y - glisse.dy); sim.notifier(); }
   };
-  const lacher = () => { if (glisse) { setGlisse(null); setRecadrage(r => r + 1); sim.modifie(); } };
+  const lacher = () => {
+    if (pan) { if (!pan.bouge) choisir(null); setPan(null); return; }
+    if (glisse) { setGlisse(null); sim.modifie(); }
+  };
+  const fond = (e: PE) => { try { svg.current!.setPointerCapture(e.pointerId); } catch { /* sans capture */ } setPan({ x: e.clientX, y: e.clientY, px: vue.px, py: vue.py, bouge: false }); };
 
   const deposer = (e: React.DragEvent) => {
     const type = e.dataTransfer.getData("text/cagpoy-type") as TypeEquipement;
@@ -98,9 +130,20 @@ export function Plan() {
   const sansFil = routeur ? m.equipements.filter(e => ["passerelle", "serveur", "poste"].includes(e.type) && sim.ipDe(e.id).connecte) : [];
   const radios = m.equipements.filter(e => e.type === "heltec").flatMap(h => m.equipements.filter(e => e.type === "passerelle").map(p => ({ h, p })));
 
+  const ciel = sim.air();
+
   return (
-    <svg ref={svg} className="plan" viewBox={cadre.join(" ")} role="application" aria-label="Plan de travail"
-      onPointerMove={deplacer} onPointerUp={lacher} onPointerDown={() => choisir(null)}
+    <>
+    {ciel.pluie && <Averse vent={ciel.vent} />}
+    <div className="outils-plan" role="toolbar" aria-label="Vue du plan">
+      <button className="btn btn-icone" onClick={() => zoomer(1.25)} title="Zoomer" aria-label="Zoomer"><ZoomIn size={16} /></button>
+      <button className="btn btn-icone" onClick={() => zoomer(1 / 1.25)} title="Dézoomer" aria-label="Dézoomer"><ZoomOut size={16} /></button>
+      <button className="btn btn-icone" onClick={() => { setVue({ z: 1, px: 0, py: 0 }); setRecadrage(r => r + 1); }} title="Ajuster aux équipements" aria-label="Ajuster aux équipements"><Scan size={16} /></button>
+      <button className={"btn btn-icone" + (plein ? " actif" : "")} onClick={() => setPlein(!plein)} title={plein ? "Réafficher les panneaux" : "Agrandir le plan"} aria-label={plein ? "Réafficher les panneaux" : "Agrandir le plan"} aria-pressed={plein}>
+        {plein ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
+    </div>
+    <svg ref={svg} className={"plan" + (pan?.bouge ? " deplacement" : "")} viewBox={boite.join(" ")} role="application" aria-label="Plan de travail"
+      onPointerMove={deplacer} onPointerUp={lacher} onPointerDown={fond}
       onDragOver={e => e.preventDefault()} onDrop={deposer}>
       <defs>
         <pattern id="quadrillage" width="40" height="40" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" className="plan-point" /></pattern>
@@ -137,6 +180,7 @@ export function Plan() {
         );
       })}
     </svg>
+    </>
   );
 }
 
@@ -181,4 +225,18 @@ function etatCourt(sim: ReturnType<typeof useSim>, eq: Equipement): { genre: "ok
     case "routeur": return { genre: "ok", texte: eq.config.ssid };
     default: return null;
   }
+}
+
+/** Pluie qui tombe sur le plan : inclinée par le vent, sans gêner les clics. */
+function Averse({ vent }: { vent: number }) {
+  const pente = Math.min(22, vent * 4);
+  return (
+    <>
+      <div className="averse" aria-hidden="true" style={{ "--pente": pente + "deg" } as React.CSSProperties}>
+        <div className="gouttes loin" />
+        <div className="gouttes pres" />
+      </div>
+      <div className="meteo-plan" role="status"><CloudRain size={15} />Il pleut</div>
+    </>
+  );
 }

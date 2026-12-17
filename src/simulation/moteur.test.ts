@@ -168,3 +168,52 @@ describe("tests du guide dans le simulateur", () => {
     expect(r.filter(x => !x.ok).map(x => `${x.id} ${x.titre} : ${x.detail}`)).toEqual([]);
   });
 });
+
+import { executer, suite } from "./terminal";
+describe("environnement réglé à la main", () => {
+  it("une averse : le capteur de pluie passe à 100 dans les mesures", () => {
+    const sc = SCENARIOS.find(x => x.id === "fonctionnel")!;
+    const s = new Simulateur(sc.creer());
+    s.montage.environnement = { mode: "manuel", temperature: 22, humidite: 97, vent: 3, pluie: true, pollen: 60, poussiere: 10 };
+    sc.apres?.(s);
+    s.avancer(35 * 60e3);
+    expect(s.base.mesures.length).toBeGreaterThan(0);
+    expect(s.base.mesures.every(m => m.pluie === 100)).toBe(true);
+    expect(Math.abs((s.base.mesures[0].temperature ?? 0) - 22)).toBeLessThan(2);
+    expect(s.air().pollen).toBeCloseTo(15, 5);            // la pluie lave l'air
+  });
+});
+
+describe("terminal", () => {
+  const { s } = lancer("fonctionnel", 30);
+  const srv = s.montage.equipements.find(e => e.type === "serveur")!;
+  it("docker ps liste les 9 conteneurs de la pile", () => {
+    expect(executer(s, srv.id, "docker ps").lignes.filter(l => l.includes("chirpstack-"))).toHaveLength(9);
+  });
+  it("psql compte les mesures et met à jour la position d'un nœud", () => {
+    const n = executer(s, srv.id, 'docker exec chirpstack-cagpoy-db-1 psql -U cagpoy -d cagpoy -c "SELECT count(*) FROM mesures"').lignes;
+    expect(n[2].trim()).toBe(String(s.base.mesures.length));
+    const u = executer(s, srv.id, `docker exec chirpstack-cagpoy-db-1 psql -U cagpoy -d cagpoy -c "UPDATE noeuds SET lieu = 'ENSP', latitude = 3.8625, longitude = 11.5003 WHERE nom = 'cagpoy-ensp'"`).lignes;
+    expect(u).toEqual(["UPDATE 1"]);
+    expect(s.base.noeuds[0].latitude).toBe(3.8625);
+  });
+  it("netsh ouvre le port du pare-feu ; ipconfig donne l'adresse", () => {
+    srv.config.pareFeu["1700/udp"] = false;
+    expect(executer(s, srv.id, 'netsh advfirewall firewall add rule name="CagPoY" dir=in action=allow protocol=UDP localport=1700').lignes[0]).toBe("Ok.");
+    expect(srv.config.pareFeu["1700/udp"]).toBe(true);
+    expect(executer(s, srv.id, "ipconfig").lignes.join("\n")).toContain("192.168.1.10");
+  });
+  it("mosquitto_sub attend puis affiche la prochaine trame", () => {
+    const r = executer(s, srv.id, 'docker exec chirpstack-mosquitto-1 mosquitto_sub -t "application/#" -v -C 1');
+    expect(r.attente).toBeDefined();
+    s.avancer(16 * 60e3);
+    const x = suite(s, srv.id, r.attente!);
+    expect(x.fini).toBe(true);
+    expect(x.lignes[0]).toMatch(/^application\/.+\/event\/up /);
+  });
+  it("sans virtualisation, docker répond comme sous Windows", () => {
+    srv.config.virtualisation = false;
+    expect(executer(s, srv.id, "docker ps").lignes[0]).toContain("dockerDesktopLinuxEngine");
+    srv.config.virtualisation = true;
+  });
+});

@@ -7,6 +7,7 @@ import type { Equipement } from "../simulation/types";
 import { Case, Choix, Etat, Nombre, Texte } from "./champs";
 import { heureYaounde } from "./heure";
 import { useSim } from "./contexte";
+import { GrafanaVue } from "./GrafanaVue";
 
 function Multimetre({ eq, br, libelle }: { eq: Equipement; br: string; libelle: string }) {
   const sim = useSim();
@@ -183,7 +184,7 @@ function Page({ page, adresse }: { page: PageNavigateur; adresse: string }) {
   return (
     <div className="page">
       <div className="page-titre">{page.titre}<span className="mono faible"> · {adresse}</span></div>
-      {page.type === "cagpoy" || page.type === "grafana" ? (
+      {page.type === "grafana" ? <div className="pile"><GrafanaVue /></div> : page.type === "cagpoy" ? (
         <div className="pile">
           <table className="tableau"><thead><tr><th>Nœud</th><th>État</th><th>Dernière mesure</th><th>Batterie</th><th>RSSI</th><th>24 h</th></tr></thead>
             <tbody>{etats.length === 0 ? <tr><td colSpan={6} className="vide">Aucun nœud n'a encore émis.</td></tr> : etats.map(e => (
@@ -192,7 +193,6 @@ function Page({ page, adresse }: { page: PageNavigateur; adresse: string }) {
                 <td className="num">{e.batterie_v?.toFixed(2) ?? "–"} V</td><td className="num">{e.rssi ?? "–"} dBm</td><td className="num">{e.mesures_24h} / 96</td></tr>))}</tbody></table>
           <Courbe titre="Température (°C)" points={b.mesures.filter(m => m.temperature !== null).map(m => [Date.parse(m.horodatage), m.temperature!])} />
           <Courbe titre="Particules ≥ 10 µm (par m³)" points={b.mesures.filter(m => m.concentrations).map(m => [Date.parse(m.horodatage), b.categories(m)["4. ≥ 10 µm"] ?? 0])} />
-          {page.type === "grafana" && <p className="faible">Le tableau de bord réel compte 10 panneaux ; le simulateur en montre les principaux.</p>}
         </div>
       ) : page.type === "nodered" ? (
         <div className="pile">

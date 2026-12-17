@@ -1,16 +1,17 @@
 // Barre du haut : scénarios, fichiers, commandes de la simulation, thème.
-import { CircleCheck, Download, FolderOpen, Moon, Pause, Play, StepForward, Sun, Target, Upload } from "lucide-react";
+import { CircleCheck, Download, FolderOpen, Menu, Moon, Pause, Play, StepForward, Sun, Target, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { Simulateur } from "../simulation/moteur";
 import type { Montage } from "../simulation/types";
 import { useApp, useSim } from "./contexte";
 import { LogoCagpoy } from "./Logo";
+import { BoutonMeteo } from "./Environnement";
 
 const VITESSES: [number, string][] = [[1, "× 1 (temps réel)"], [10, "× 10"], [60, "× 60 (1 min/s)"], [300, "× 300 (5 min/s)"]];
 
 export function Barre({ ouvrirScenarios, reussi }: { ouvrirScenarios: () => void; reussi: boolean }) {
   const sim = useSim();
-  const { theme, setTheme, scenario, remplacer } = useApp();
+  const { theme, setTheme, scenario, remplacer, setTiroir } = useApp();
   const fichier = useRef<HTMLInputElement>(null);
   const [consigne, setConsigne] = useState(false);
   const d = new Date(sim.temps + 3600e3);
@@ -37,6 +38,7 @@ export function Barre({ ouvrirScenarios, reussi }: { ouvrirScenarios: () => void
 
   return (
     <header className="barre">
+      <button className="btn btn-icone bouton-menu" onClick={() => setTiroir(true)} aria-label="Équipements" title="Équipements"><Menu size={18} /></button>
       <div className="marque">
         <LogoCagpoy />
         <span className="marque-sous">Simulateur</span>
@@ -49,22 +51,24 @@ export function Barre({ ouvrirScenarios, reussi }: { ouvrirScenarios: () => void
       </div>
 
       <div className="groupe">
-        <button className="btn" onClick={ouvrirScenarios}><FolderOpen size={16} />Scénarios</button>
+        <button className="btn" onClick={ouvrirScenarios}><FolderOpen size={16} /><span className="etiquette">Scénarios</span></button>
         <button className="btn btn-icone" onClick={exporter} title="Exporter le montage dans un fichier" aria-label="Exporter le montage"><Download size={16} /></button>
         <button className="btn btn-icone" onClick={() => fichier.current?.click()} title="Importer un montage" aria-label="Importer un montage"><Upload size={16} /></button>
         <input ref={fichier} type="file" accept=".json" hidden onChange={e => e.target.files?.[0] && importer(e.target.files[0])} />
       </div>
 
+      <BoutonMeteo />
+
       <div className="groupe simulation" role="group" aria-label="Simulation">
         <button className={"btn" + (sim.pasAPas ? "" : " principal")} disabled={sim.pasAPas} onClick={() => basculer("enPause")}>
-          {sim.enPause ? <><Play size={16} />Lecture</> : <><Pause size={16} />Pause</>}
+          {sim.enPause ? <><Play size={16} /><span className="etiquette">Lecture</span></> : <><Pause size={16} /><span className="etiquette">Pause</span></>}
         </button>
-        <button className={"btn" + (sim.pasAPas ? " actif" : "")} onClick={() => basculer("pasAPas")} aria-pressed={sim.pasAPas} title="Le temps n'avance qu'à chaque clic sur « Étape »">Pas à pas</button>
-        <button className="btn" disabled={!sim.pasAPas} onClick={() => sim.etape()} title={sim.prochaineTache()?.nom}><StepForward size={16} />Étape</button>
+        <button className={"btn" + (sim.pasAPas ? " actif" : "")} onClick={() => basculer("pasAPas")} aria-pressed={sim.pasAPas} title="Le temps n'avance qu'à chaque clic sur « Étape »"><span className="etiquette-courte">Pas à pas</span></button>
+        <button className="btn" disabled={!sim.pasAPas} onClick={() => sim.etape()} title={sim.prochaineTache()?.nom}><StepForward size={16} /><span className="etiquette">Étape</span></button>
         <select value={sim.vitesse} onChange={e => { sim.vitesse = Number(e.target.value); sim.notifier(); }} aria-label="Vitesse de la simulation">
           {VITESSES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
         </select>
-        <span className="horloge num" title="Heure de Yaoundé dans la simulation">Jour {Math.max(1, jour + 1)} · {heure}</span>
+        <span className="horloge num" title="Heure de Yaoundé dans la simulation"><span className="horloge-jour">Jour {Math.max(1, jour + 1)} · </span>{heure}</span>
       </div>
 
       <button className="btn btn-icone" onClick={() => setTheme(theme === "clair" ? "sombre" : "clair")} title={theme === "clair" ? "Thème sombre" : "Thème clair"} aria-label="Changer de thème">

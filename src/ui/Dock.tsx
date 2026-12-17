@@ -1,5 +1,5 @@
 // Dock du bas : événements, moniteur série, vérification, tests, assistant.
-import { Activity, BookOpen, CircleCheck, CircleHelp, CircleX, Circle, Eye, FlaskConical, ListChecks, Play, Send, SquareTerminal, TriangleAlert } from "lucide-react";
+import { Activity, BookOpen, Cable, CircleCheck, CircleHelp, CircleX, Circle, Eye, FlaskConical, ListChecks, Play, Send, SquareTerminal, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { chaine, chercher, contexte, demanderEnLigne, prochainPas } from "../simulation/aide";
 import { verifier, type Resultat } from "../simulation/regles";
@@ -8,6 +8,7 @@ import { Etat } from "./champs";
 import { useApp, useSim, type OngletDock } from "./contexte";
 import { heureYaounde } from "./heure";
 import { MoniteurSerie } from "./Serie";
+import { Terminal } from "./Terminal";
 
 export function Dock() {
   const sim = useSim();
@@ -15,7 +16,7 @@ export function Dock() {
   const regles = verifier(sim);
   const erreurs = regles.filter(r => r.statut === "erreur").length;
   const onglets: [OngletDock, string, typeof Activity, number?][] = [
-    ["evenements", "Événements", Activity], ["serie", "Moniteur série", SquareTerminal], ["verification", "Vérification", ListChecks, erreurs],
+    ["evenements", "Événements", Activity], ["serie", "Moniteur série", Cable], ["terminal", "Terminal", SquareTerminal], ["verification", "Vérification", ListChecks, erreurs],
     ["tests", "Tests", FlaskConical], ["assistant", "Assistant", CircleHelp]];
   return (
     <section className="dock" aria-label="Outils">
@@ -28,6 +29,7 @@ export function Dock() {
       <div className="dock-corps">
         {dock === "evenements" && <Evenements />}
         {dock === "serie" && <SerieDock />}
+        {dock === "terminal" && <Terminal />}
         {dock === "verification" && <Verification regles={regles} />}
         {dock === "tests" && <Tests />}
         {dock === "assistant" && <Assistant />}

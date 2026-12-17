@@ -10,6 +10,11 @@ export const PROJET = brut as unknown as {
   sujetMqtt: string;
   config: Record<string, ValeurConfig>;
   classes: ClasseTaille[];
+  grafana: {
+    titre: string; rafraichissement: string; periode: { from: string; to: string };
+    variables: { nom: string; requete: string }[];
+    panneaux: { titre: string; type: string; format: string; sql: string }[];
+  };
 };
 
 /** Réglages de config.h tels qu'ils sont dans le vrai fichier. */

@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useReducer, useState } from "reac
 import { Simulateur } from "../simulation/moteur";
 import type { Scenario } from "../simulation/scenarios";
 
-export type OngletDock = "evenements" | "serie" | "verification" | "tests" | "assistant";
+export type OngletDock = "evenements" | "serie" | "terminal" | "verification" | "tests" | "assistant";
 
 export interface EtatApp {
   sim: Simulateur;
@@ -19,6 +19,15 @@ export interface EtatApp {
   setEvenement(id: number | null): void;
   theme: "clair" | "sombre";
   setTheme(t: "clair" | "sombre"): void;
+  /** Plan agrandi : palette, panneau et dock masqués. */
+  plein: boolean;
+  setPlein(p: boolean): void;
+  /** Palette réduite à ses icônes. */
+  replie: boolean;
+  setReplie(r: boolean): void;
+  /** Sur téléphone : palette ouverte par-dessus le plan. */
+  tiroir: boolean;
+  setTiroir(t: boolean): void;
 }
 
 export const Contexte = createContext<EtatApp | null>(null);
@@ -42,4 +51,16 @@ export function useLocal<T>(cle: string, defaut: T): [T, (v: T) => void] {
   const [v, setV] = useState<T>(() => { try { const x = localStorage.getItem(cle); return x ? JSON.parse(x) : defaut; } catch { return defaut; } });
   useEffect(() => { try { localStorage.setItem(cle, JSON.stringify(v)); } catch { /* stockage indisponible */ } }, [cle, v]);
   return [v, setV];
+}
+
+/** Vrai tant que la fenêtre répond à la requête média (ex. « (max-width: 760px) »). */
+export function useMedia(requete: string): boolean {
+  const [ok, setOk] = useState(() => window.matchMedia?.(requete).matches ?? false);
+  useEffect(() => {
+    const m = window.matchMedia(requete);
+    const f = () => setOk(m.matches);
+    m.addEventListener("change", f);
+    return () => m.removeEventListener("change", f);
+  }, [requete]);
+  return ok;
 }

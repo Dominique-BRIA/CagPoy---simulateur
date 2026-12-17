@@ -42,6 +42,14 @@ export interface Equipement {
   endommage: string | null;
 }
 
+/** Conditions de l'air : automatiques (cycle de la journée) ou réglées à la main. */
+export interface Environnement {
+  mode: "auto" | "manuel";
+  temperature: number; humidite: number; vent: number; pluie: boolean;
+  /** Pollen (grains/m³) et poussière (indice, 10 = ordinaire) avant l'effet de la pluie. */
+  pollen: number; poussiere: number;
+}
+
 export interface Montage {
   version: 1;
   nom: string;
@@ -49,6 +57,8 @@ export interface Montage {
   echelle: number;
   equipements: Equipement[];
   cables: Cable[];
+  /** Conditions de l'air ; absent = automatique. */
+  environnement?: Environnement;
   /** Scénario ou exercice d'origine, s'il y en a un. */
   scenario?: string;
   cree: number;

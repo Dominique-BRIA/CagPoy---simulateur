@@ -25,11 +25,15 @@
   --erreur: #b3261e;   --erreur-pale: #fbe6e4;
 
   --cable: #9a9a94;
+  --pluie: rgba(64, 104, 146, .38);
   --cable-actif: #2f5d8a;
   --paquet: #2f5d8a;
   --ombre: 0 1px 2px rgba(0, 0, 0, .06), 0 4px 14px rgba(0, 0, 0, .05);
   --mono-fond: #fafaf8;
   --logo: #1d4fb3;            /* bleu du logo CagPoY, réservé au logo */
+  /* Séries des courbes : teintes sourdes, toujours doublées d'une légende écrite. */
+  --serie-0: #3b3b38; --serie-1: #4a7aa8; --serie-2: #b07a1e; --serie-3: #3f8a5c; --serie-4: #8a5a8a; --serie-5: #a8503c;
+  --terminal-fond: #161616; --terminal-texte: #e4e4e0;
 }
 
 [data-theme="sombre"] {
@@ -53,11 +57,14 @@
   --erreur: #ef8077;   --erreur-pale: #321816;
 
   --cable: #5d5d58;
+  --pluie: rgba(150, 186, 222, .32);
   --cable-actif: #6f9fd2;
   --paquet: #6f9fd2;
   --ombre: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 14px rgba(0, 0, 0, .3);
   --mono-fond: #181818;
   --logo: #7aa6ec;
+  --serie-0: #d8d8d4; --serie-1: #7fa9d6; --serie-2: #e0b25a; --serie-3: #6fbf8c; --serie-4: #c49ac4; --serie-5: #e48a75;
+  --terminal-fond: #0f0f0f; --terminal-texte: #e4e4e0;
 }
 
 :root {
