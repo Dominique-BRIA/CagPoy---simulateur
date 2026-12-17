@@ -2,7 +2,7 @@
 //
 // La clé reste ici, côté serveur (réglages Vercel → Environment Variables) :
 //   GEMINI_API_KEY   clé d'API (Google AI Studio)
-//   GEMINI_MODELE    facultatif, nom du modèle (sinon : gemini-flash-latest, puis les modèles « flash » proposés à la clé)
+//   GEMINI_MODELE    facultatif, nom du modèle (sinon : gemini-flash-latest, gemini-flash-lite-latest, puis les modèles « flash » proposés)
 //
 // L'assistant n'est jamais juge : le diagnostic vient du moteur du simulateur,
 // envoyé dans `contexte`. Il ne fait que l'expliquer simplement.
@@ -40,7 +40,9 @@ export async function POST(requete: Request): Promise<Response> {
   // L'alias gemini-flash-latest d'abord : c'est lui qui répond vite avec la clé du projet ; les modèles
   // datés (liste du service) restent en secours. gemini-2.5-flash, encore listé, est refusé (404).
   const offerts = await modelesDisponibles(cle);
-  const modeles = [...new Set([process.env.GEMINI_MODELE?.trim(), "gemini-flash-latest", ...offerts].filter(Boolean) as string[])].slice(0, 3);
+  // Le quota gratuit est compté par modèle : l'alias léger prend le relais quand le premier est épuisé.
+  const modeles = [...new Set([process.env.GEMINI_MODELE?.trim(), "gemini-flash-latest", "gemini-flash-lite-latest", ...offerts]
+    .filter(Boolean) as string[])].slice(0, 4);
   // Réflexion courte : expliquer un diagnostic déjà établi ne demande pas de long raisonnement,
   // et les modèles récents réfléchissent longtemps par défaut.
   const corpsGemini = (modele: string, reflexion: boolean) => JSON.stringify({
@@ -78,10 +80,10 @@ export async function POST(requete: Request): Promise<Response> {
       if (r.status === 400 && /thinking/i.test(texte)) { essais.push(`${modele}:réflexion refusée`); statuts.delete(400); reflexion = false; continue; }
       break;
     }
-    if (![404, 500, 502, 503, 504].includes([...statuts].at(-1) ?? 0)) break;   // clé refusée, quota… : inutile d'essayer un autre modèle
+    if (![404, 429, 500, 502, 503, 504].includes([...statuts].at(-1) ?? 0)) break;   // clé refusée : inutile d'essayer un autre modèle
   }
   // La cause la plus parlante, pas seulement la dernière.
-  const message = statuts.has(429) ? "Quota de l'assistant atteint, réessayer plus tard."
+  const message = statuts.has(429) ? "Quota gratuit de l'assistant atteint, réessayer plus tard."
     : /API_KEY_INVALID/.test(motifs) || statuts.has(400) ? "Clé de l'assistant refusée : vérifier GEMINI_API_KEY dans Vercel."
     : statuts.has(403) ? "Clé de l'assistant sans accès à l'API (PERMISSION_DENIED)."
     : statuts.has(503) || statuts.has(500) || statuts.has(504) ? "Le service de l'assistant est surchargé : réessayer dans quelques minutes."
