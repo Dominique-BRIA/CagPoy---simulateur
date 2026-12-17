@@ -2,7 +2,7 @@
 //
 // La clé reste ici, côté serveur (réglages Vercel → Environment Variables) :
 //   GEMINI_API_KEY   clé d'API (Google AI Studio)
-//   GEMINI_MODELE    facultatif, nom du modèle (sinon : gemini-flash-latest, puis gemini-2.5-flash)
+//   GEMINI_MODELE    facultatif, nom du modèle (sinon : gemini-2.5-flash, gemini-flash-latest, gemini-2.5-flash-lite)
 //
 // L'assistant n'est jamais juge : le diagnostic vient du moteur du simulateur,
 // envoyé dans `contexte`. Il ne fait que l'expliquer simplement.
@@ -37,7 +37,7 @@ export async function POST(requete: Request): Promise<Response> {
   if (!question) return Response.json({ erreur: "Question vide." }, { status: 400 });
 
   // Le modèle demandé, puis des modèles de secours si un nom a été retiré par le fournisseur.
-  const modeles = [...new Set([process.env.GEMINI_MODELE?.trim(), "gemini-flash-latest", "gemini-2.5-flash"].filter(Boolean) as string[])];
+  const modeles = [...new Set([process.env.GEMINI_MODELE?.trim(), "gemini-2.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite"].filter(Boolean) as string[])];
   let statut = 0, motif = "";
   for (const modele of modeles) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modele)}:generateContent`, {
@@ -61,12 +61,13 @@ export async function POST(requete: Request): Promise<Response> {
     const texte = await r.text();
     motif = (texte.match(/"status":\s*"([A-Z_]+)"/)?.[1] ?? "") + " " + (texte.match(/"reason":\s*"([A-Z_]+)"/)?.[1] ?? "");
     console.error("assistant", modele, r.status, texte.slice(0, 600));   // visible dans les journaux Vercel
-    if (r.status !== 404) break;                                          // seul un modèle introuvable justifie d'en essayer un autre
+    if (![404, 500, 503].includes(r.status)) break;                       // modèle introuvable ou surchargé : essayer le suivant
   }
   const message = statut === 429 ? "Quota de l'assistant atteint, réessayer plus tard."
     : /API_KEY_INVALID/.test(motif) || statut === 400 && /INVALID_ARGUMENT/.test(motif) ? "Clé de l'assistant refusée : vérifier GEMINI_API_KEY dans Vercel."
     : statut === 403 ? "Clé de l'assistant sans accès à l'API (PERMISSION_DENIED)."
     : statut === 404 ? "Aucun des modèles de l'assistant n'est disponible : régler GEMINI_MODELE dans Vercel."
+    : statut === 503 || statut === 500 ? "Le service de l'assistant est surchargé : réessayer dans quelques minutes."
     : "Assistant indisponible.";
   return Response.json({ erreur: message, code: statut, motif: motif.trim() }, { status: 502 });
 }
