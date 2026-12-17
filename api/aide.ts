@@ -39,23 +39,27 @@ export async function POST(requete: Request): Promise<Response> {
   // Le modèle demandé, puis les modèles « flash » que le service propose vraiment à cette clé.
   const modeles = [...new Set([process.env.GEMINI_MODELE?.trim(), ...(await modelesDisponibles(cle)), "gemini-2.5-flash"]
     .filter(Boolean) as string[])].slice(0, 4);
-  const corpsGemini = JSON.stringify({
+  // Réflexion courte : expliquer un diagnostic déjà établi ne demande pas de long raisonnement,
+  // et les modèles récents réfléchissent longtemps par défaut.
+  const corpsGemini = (modele: string, reflexion: boolean) => JSON.stringify({
     systemInstruction: { parts: [{ text: CONSIGNE }] },
     contents: [{ role: "user", parts: [{ text: `DIAGNOSTIC DU SIMULATEUR\n${contexte}\n\nQUESTION DE L'ÉTUDIANT\n${question}` }] }],
-    generationConfig: { temperature: 0.2, maxOutputTokens: 2048 },
+    generationConfig: { temperature: 0.2, maxOutputTokens: 2048,
+      ...(reflexion ? { thinkingConfig: /gemini-2\./.test(modele) ? { thinkingBudget: 0 } : { thinkingLevel: "low" } } : {}) },
   });
   const essais: string[] = [];
   const statuts = new Set<number>();
   let motifs = "";
   const debut = Date.now();
   for (const modele of modeles) {
+    let reflexion = true;
     for (let tentative = 0; tentative < 2; tentative++) {
-      if (Date.now() - debut > 40e3) break;                    // rester sous la durée permise à la fonction
+      if (Date.now() - debut > 30e3) break;                    // rester sous la durée permise à la fonction
       let r: Response;
       try {
         r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modele)}:generateContent`, {
-          method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": cle }, body: corpsGemini,
-          signal: AbortSignal.timeout(12e3) });
+          method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": cle }, body: corpsGemini(modele, reflexion),
+          signal: AbortSignal.timeout(25e3) });
       } catch { essais.push(`${modele}:délai`); statuts.add(504); break; }
       if (r.ok) {
         const d = await r.json();
@@ -69,6 +73,7 @@ export async function POST(requete: Request): Promise<Response> {
       motifs += " " + (texte.match(/"status":\s*"([A-Z_]+)"/)?.[1] ?? "") + " " + (texte.match(/"reason":\s*"([A-Z_]+)"/)?.[1] ?? "");
       console.error("assistant", modele, r.status, texte.slice(0, 400));   // visible dans les journaux Vercel
       if (r.status === 503 && tentative === 0) { await new Promise(f => setTimeout(f, 1500)); continue; }   // surcharge souvent passagère
+      if (r.status === 400 && /thinking/i.test(texte)) { essais.push(`${modele}:réflexion refusée`); statuts.delete(400); reflexion = false; continue; }
       break;
     }
     if (![404, 500, 502, 503, 504].includes([...statuts].at(-1) ?? 0)) break;   // clé refusée, quota… : inutile d'essayer un autre modèle

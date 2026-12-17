@@ -109,7 +109,7 @@ export function contexte(s: Simulateur): string {
 export async function demanderEnLigne(question: string, ctx: string): Promise<{ reponse?: string; erreur?: string }> {
   try {
     const ctrl = new AbortController();
-    const minuterie = setTimeout(() => ctrl.abort(), 50000);
+    const minuterie = setTimeout(() => ctrl.abort(), 60000);
     const r = await fetch("/api/aide", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question, contexte: ctx }), signal: ctrl.signal });
     clearTimeout(minuterie);
